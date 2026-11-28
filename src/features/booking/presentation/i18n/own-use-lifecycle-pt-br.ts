@@ -100,7 +100,10 @@ export const bookingDetailMessages = {
   cededNights: 'Noites cedidas',
   cededNote:
     'As noites passaram ao Inventário Luxtory pelo depósito no Luxchange e continuam consumidas do Direito de Uso desta Ação: a contraprestação são os Créditos do depósito.',
+  cededRequestNote:
+    'As noites passaram ao Inventário Luxtory no aceite da solicitação. As Datas do Direito de Uso desta Ação permanecem consumidas.',
   cededLink: 'Ver o depósito',
+  cededRequestLink: 'Ver a solicitação Luxchange',
   cancelledTitle: 'Reserva cancelada',
   cancelledTimely: (n: number) =>
     `${theNights(n)} ${n === 1 ? 'voltou' : 'voltaram'} ao Direito de Uso desta Ação. O aviso também está em Notificações.`,

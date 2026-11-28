@@ -82,7 +82,7 @@ jobs:
           PLAYWRIGHT_WEBKIT: '1'
           # Capturas de revisão do checkpoint em auditoria (320, 390 e 1440 px; material do PR, não baseline — ADR-0009).
           UI_CAPTURE_DIR: reports/ui-captures
-          UI_CAPTURE_ONLY: 'w21-'
+          UI_CAPTURE_ONLY: 'w21-,w22-'
           UI_CAPTURE_WIDTHS: '320,390,1440'
       - name: Capturas de revisão (checkpoint)
         if: always()

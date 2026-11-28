@@ -209,7 +209,7 @@ function CancellationSection({
   readonly preview: CancellationPreview;
 }) {
   if (booking.display === 'ceded') {
-    // W20 (ADR-0036 §1): cessão ao Luxchange, não cancelamento — sem classe, sem restituição, Direito de Uso consumido.
+    // Cession through deposit (W20) or request acceptance (W22) preserves the consumed right.
     const rows: (readonly [string, ReactNode])[] = [];
     if (booking.cancelledAt !== null)
       rows.push([
@@ -221,8 +221,23 @@ function CancellationSection({
       <Section id="cessao" title={detailText.cession}>
         <div className="lx-booking__rights">
           <Facts rows={rows} />
-          <p className="lx-booking__footnote">{detailText.cededNote}</p>
-          {booking.depositOperationId === null ? null : (
+          <p className="lx-booking__footnote">
+            {booking.requestCession === null ? detailText.cededNote : detailText.cededRequestNote}
+          </p>
+          {booking.requestCession !== null ? (
+            <p className="lx-body">
+              <a
+                className="lx-link"
+                href={
+                  booking.requestCession.audience === 'holder'
+                    ? luxchangePaths.receivedRequest(booking.requestCession.requestId)
+                    : luxchangePaths.request(booking.requestCession.requestId)
+                }
+              >
+                {detailText.cededRequestLink}
+              </a>
+            </p>
+          ) : booking.depositOperationId === null ? null : (
             <p className="lx-body">
               <a
                 className="lx-link"

@@ -16,6 +16,7 @@ import {
   seasonTiers,
   type SeasonTier,
 } from '@/features/pricing';
+import type { PolicyConfig } from '@/features/pricing/policy-components';
 import {
   compareCredits,
   sumCredits,
@@ -24,6 +25,7 @@ import {
 } from '../domain/deposit';
 import {
   requestableCapacity,
+  type RequestClosingState,
   type RequestClosureReason,
   type RequestHolding,
 } from '../domain/request';
@@ -442,6 +444,7 @@ async function complementOptions(
 }
 
 export type RefundState = 'pending' | 'succeeded' | 'failed';
+type RequestState = 'pending' | 'accepted' | RequestClosingState;
 
 export interface RequestSummaryView {
   readonly requestId: string;
@@ -449,7 +452,7 @@ export interface RequestSummaryView {
   readonly timezone: string;
   readonly checkin: string;
   readonly checkout: string;
-  readonly state: 'pending' | 'expired' | 'cancelled_pre_accept';
+  readonly state: RequestState;
   readonly reason: RequestClosureReason | null;
   readonly expiresAt: string;
   readonly creditsRequired: string;
@@ -457,12 +460,17 @@ export interface RequestSummaryView {
 
 export interface ReceivedRequestView {
   readonly requestId: string;
+  readonly holderPartyId: string;
   readonly homeLabel: string;
   readonly timezone: string;
   readonly checkin: string;
   readonly checkout: string;
-  readonly state: 'pending' | 'expired' | 'cancelled_pre_accept';
+  readonly state: RequestState;
   readonly expiresAt: string;
+  readonly minutesLeft: number;
+  readonly holderCredits: string;
+  readonly creditValidityMonths: number;
+  readonly creditExpiresAt: string | null;
 }
 
 export interface RequestListData {
@@ -476,8 +484,8 @@ interface RequestRow {
   readonly second_home_id: string;
   readonly checkin: string;
   readonly checkout: string;
-  readonly state: 'pending' | 'expired' | 'cancelled_pre_accept';
-  readonly closure_reason: RequestClosureReason | null;
+  readonly state: RequestState;
+  readonly closure_reason: RequestClosureReason | 'accepted' | null;
   readonly sent_at: string;
   readonly expires_at: string;
   readonly closed_at: string | null;
@@ -492,6 +500,47 @@ const requestColumns = sql`r.id, r.requester_party_id, r.second_home_id, r.check
   to_json(r.expires_at)#>>'{}' AS expires_at, to_json(r.closed_at)#>>'{}' AS closed_at,
   r.credits_required::text AS credits_required, r.guarantee_credits::text AS guarantee_credits,
   r.complement_credits::text AS complement_credits, r.operation_id`;
+
+interface ReceivedRow {
+  readonly id: string;
+  readonly holder_party_id: string;
+  readonly second_home_id: string;
+  readonly checkin: string;
+  readonly checkout: string;
+  readonly state: RequestState;
+  readonly expires_at: string;
+  readonly minutes_left: number;
+  readonly holder_credits: string;
+  readonly credit_validity_months: number;
+  readonly credit_expires_at: string | null;
+}
+
+const receivedColumns = sql`v.id, v.holder_party_id, v.second_home_id, v.checkin::text AS checkin,
+  v.checkout::text AS checkout, v.state, to_json(v.expires_at)#>>'{}' AS expires_at,
+  greatest(0, ceil(extract(epoch FROM (v.expires_at - now())) / 60))::integer AS minutes_left,
+  v.holder_credits::text AS holder_credits, v.credit_validity_months,
+  to_json(v.credit_expires_at)#>>'{}' AS credit_expires_at`;
+
+const receivedView = (
+  row: ReceivedRow,
+  home: { readonly label: string; readonly timezone: string },
+): ReceivedRequestView => ({
+  requestId: row.id,
+  holderPartyId: row.holder_party_id,
+  homeLabel: home.label,
+  timezone: home.timezone,
+  checkin: row.checkin,
+  checkout: row.checkout,
+  state: row.state,
+  expiresAt: row.expires_at,
+  minutesLeft: row.minutes_left,
+  holderCredits: row.holder_credits,
+  creditValidityMonths: row.credit_validity_months,
+  creditExpiresAt: row.credit_expires_at,
+});
+
+const closureReason = (row: RequestRow) =>
+  row.closure_reason === 'accepted' ? null : row.closure_reason;
 
 async function homeLabels(tx: DatabaseTransaction, ids: readonly string[]) {
   if (ids.length === 0) return new Map<string, { label: string; timezone: string }>();
@@ -516,15 +565,7 @@ export async function readRequestList(
       const { rows: sent } =
         await sql<RequestRow>`SELECT ${requestColumns} FROM app.luxchange_request r
          ORDER BY r.sent_at DESC, r.id`.execute(tx);
-      const { rows: received } = await sql<{
-        id: string;
-        second_home_id: string;
-        checkin: string;
-        checkout: string;
-        state: RequestRow['state'];
-        expires_at: string;
-      }>`SELECT v.id, v.second_home_id, v.checkin::text AS checkin, v.checkout::text AS checkout, v.state,
-                to_json(v.expires_at)#>>'{}' AS expires_at
+      const { rows: received } = await sql<ReceivedRow>`SELECT ${receivedColumns}
            FROM app.luxchange_request_received v ORDER BY v.sent_at DESC, v.id`.execute(tx);
       return { sent, received };
     },
@@ -546,20 +587,129 @@ export async function readRequestList(
       checkin: row.checkin,
       checkout: row.checkout,
       state: row.state,
-      reason: row.closure_reason,
+      reason: closureReason(row),
       expiresAt: row.expires_at,
       creditsRequired: row.credits_required,
     })),
-    received: read.received.map((row) => ({
-      requestId: row.id,
-      homeLabel: home(row.second_home_id).label,
-      timezone: home(row.second_home_id).timezone,
-      checkin: row.checkin,
-      checkout: row.checkout,
-      state: row.state,
-      expiresAt: row.expires_at,
-    })),
+    received: read.received.map((row) => receivedView(row, home(row.second_home_id))),
   };
+}
+
+export interface ReceivedRequestDetailView extends ReceivedRequestView {
+  readonly modality: 'owner' | 'co_owner';
+  readonly policy: PolicyConfig;
+  /** Presentation hint. The E2 command revalidates all acceptance requirements. */
+  readonly canAccept: boolean;
+}
+
+/** The holder view proves representation before the server reads the bound holding and policy. */
+export async function readReceivedRequestDetail(
+  session: VerifiedSession,
+  requestId: string,
+  deps: RequestReadDependencies = {},
+): Promise<ReceivedRequestDetailView | null> {
+  return withUserThenServerRead(
+    deps.db ?? getDatabase(),
+    claims(session),
+    async (tx) => {
+      const { rows } = await sql<ReceivedRow & { represents_requester: boolean }>`
+        SELECT ${receivedColumns},
+               EXISTS (SELECT 1 FROM app.luxchange_request s WHERE s.id = v.id) AS represents_requester
+          FROM app.luxchange_request_received v WHERE v.id = ${requestId}::uuid`.execute(tx);
+      return rows[0] ?? null;
+    },
+    async (tx, row) => {
+      const { rows } = await sql<{
+        label: string;
+        timezone: string;
+        modality: ReceivedRequestDetailView['modality'];
+        policy: PolicyConfig;
+        accept_open: boolean;
+      }>`
+        SELECT s.label, s.timezone,
+               CASE WHEN h.stake_id IS NULL THEN 'owner' ELSE 'co_owner' END AS modality,
+               p.config AS policy,
+               (r.state = 'pending' AND now() < r.expires_at AND h.valid_from <= now()
+                AND (h.valid_until IS NULL OR now() < h.valid_until)
+                AND EXISTS (SELECT 1 FROM app.membership m WHERE m.party_id = h.party_id AND m.state = 'active')
+                AND 3 = (SELECT count(*) FROM app.capability_activation
+                         WHERE capability IN ('credits', 'payments', 'luxchange_exchange'))) AS accept_open
+          FROM app.luxchange_request r
+          JOIN app.second_home s ON s.id = r.second_home_id
+          JOIN app.holding h ON h.id = r.holder_holding_id AND h.party_id = r.holder_party_id
+          JOIN app.economic_snapshot_policy sp ON sp.operation_id = r.operation_id
+          JOIN app.commercial_policy p ON p.id = sp.policy_id AND p.mechanism = 'luxchange_request'
+         WHERE r.id = ${row.id}::uuid AND r.holder_party_id = ${row.holder_party_id}::uuid`.execute(
+        tx,
+      );
+      const facts = rows[0];
+      if (facts === undefined) throw new Error('Missing frozen terms for a received Request');
+      return {
+        ...receivedView(row, facts),
+        modality: facts.modality,
+        policy: facts.policy,
+        canAccept: facts.accept_open && !row.represents_requester,
+      };
+    },
+  );
+}
+
+interface RequestAcceptanceView {
+  readonly bookingId: string;
+  readonly bookingState: 'confirmed' | 'in_use' | 'completed';
+  readonly guaranteeConsumed: string;
+  readonly complementConsumed: string;
+  readonly totalConsumed: string;
+  readonly feeAmountMinor: string;
+  readonly excess: {
+    readonly originated: string;
+    readonly available: string;
+    readonly membershipBlocked: string;
+    readonly held: string;
+    readonly expired: string;
+    readonly expiresAt: string;
+  } | null;
+}
+
+async function readRequestAcceptance(
+  tx: DatabaseTransaction,
+  row: RequestRow,
+): Promise<RequestAcceptanceView> {
+  const { rows } = await sql<RequestAcceptanceView>`
+    SELECT b.id AS "bookingId", b.state AS "bookingState",
+           consumed.guarantee AS "guaranteeConsumed", consumed.complement AS "complementConsumed",
+           consumed.total AS "totalConsumed", s.amount_minor::text AS "feeAmountMinor",
+           CASE WHEN l.id IS NOT NULL AND r.complement_excess > 0 THEN jsonb_build_object(
+             'originated', trim_scale(r.complement_excess)::text,
+             'available', CASE WHEN l.expires_at > now() AND m.state = 'active' THEN trim_scale(l.available)::text ELSE '0' END,
+             'membershipBlocked', CASE WHEN l.expires_at > now() AND m.state IS DISTINCT FROM 'active'
+                                       THEN trim_scale(l.available)::text ELSE '0' END,
+             'held', trim_scale(l.held)::text,
+             'expired', trim_scale(l.expired + CASE WHEN l.expires_at <= now() THEN l.available ELSE 0 END)::text,
+             'expiresAt', l.expires_at
+           ) END AS excess
+      FROM app.luxchange_request r
+      JOIN app.booking b ON b.opened_by_operation = r.closed_by_operation
+        AND b.channel = 'luxchange_request' AND b.party_id = r.requester_party_id
+      JOIN app.fee_charge f ON f.operation_id = r.operation_id
+      JOIN app.settlement s ON s.operation_id = r.closed_by_operation
+        AND s.kind = 'luxchange_fee' AND s.fee_charge_id = f.id
+      LEFT JOIN app.credit_lot l ON l.origin_operation_id = r.closed_by_operation
+        AND l.origin_command = 'accept_request' AND l.party_id = r.requester_party_id
+      LEFT JOIN app.membership m ON m.party_id = r.requester_party_id
+      CROSS JOIN LATERAL (
+        SELECT trim_scale(coalesce(sum(e.quantity) FILTER (WHERE e.from_bucket = 'held'), 0))::text AS guarantee,
+               trim_scale(coalesce(sum(e.quantity) FILTER (WHERE e.from_bucket = 'available'), 0))::text AS complement,
+               trim_scale(coalesce(sum(e.quantity), 0))::text AS total
+          FROM app.credit_entry e JOIN app.credit_lot el ON el.id = e.lot_id
+         WHERE e.operation_id = r.closed_by_operation AND e.movement = 'consume'
+           AND el.party_id = r.requester_party_id
+      ) consumed
+     WHERE r.id = ${row.id}::uuid AND r.requester_party_id = ${row.requester_party_id}::uuid
+       AND r.state = 'accepted'`.execute(tx);
+  const view = rows[0];
+  if (view === undefined) throw new Error('Missing booking or settlement for an accepted Request');
+  return view;
 }
 
 export interface RequestDetailView extends RequestSummaryView {
@@ -578,6 +728,7 @@ export interface RequestDetailView extends RequestSummaryView {
   readonly paymentState: string;
   /** Estado real do estorno da Taxa (`null` = Taxa paga, sem estorno). */
   readonly refundState: RefundState | null;
+  readonly acceptance: RequestAcceptanceView | null;
 }
 
 /** Detalhe da Request do solicitante (`null` = de outra party ou inexistente: sem oráculo). */
@@ -619,7 +770,8 @@ export async function readRequestDetail(
                   AS refund_state
            FROM app.fee_charge f JOIN app.payment p ON p.id = f.payment_id
           WHERE f.operation_id = ${row.operation_id}::uuid LIMIT 1`.execute(tx);
-      return { row, nights, complement, homes, money: money[0] ?? null };
+      const acceptance = row.state === 'accepted' ? await readRequestAcceptance(tx, row) : null;
+      return { row, nights, complement, homes, money: money[0] ?? null, acceptance };
     },
   ).then((read) => {
     if (read === null) return null;
@@ -633,7 +785,7 @@ export async function readRequestDetail(
       checkin: row.checkin,
       checkout: row.checkout,
       state: row.state,
-      reason: row.closure_reason,
+      reason: closureReason(row),
       expiresAt: row.expires_at,
       sentAt: row.sent_at,
       closedAt: row.closed_at,
@@ -649,6 +801,7 @@ export async function readRequestDetail(
       feeAmountMinor: money?.amount ?? '0',
       paymentState: money?.payment_state ?? 'pending',
       refundState: money?.refund_state ?? null,
+      acceptance: read.acceptance,
     };
   });
 }

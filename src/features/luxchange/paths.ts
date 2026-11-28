@@ -13,6 +13,11 @@ export const luxchangePaths = {
     `/titular/luxchange/solicitacoes/nova?party=${encodeURIComponent(partyId)}&casa=${encodeURIComponent(secondHomeId)}`,
   request: (requestId: string) =>
     `/titular/luxchange/solicitacoes/${encodeURIComponent(requestId)}`,
+  receivedRequest: (requestId: string) =>
+    `/titular/luxchange/solicitacoes/recebidas/${encodeURIComponent(requestId)}`,
+  requestDecision: (requestId: string, action: 'accept' | 'reject') =>
+    `/v1/luxchange/requests/${encodeURIComponent(requestId)}/${action}`,
   wallet: '/titular/carteira',
+  walletFor: (partyId: string) => `/titular/carteira?pessoa=${encodeURIComponent(partyId)}`,
   area: '/titular',
 } as const;

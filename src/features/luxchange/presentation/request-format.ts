@@ -19,6 +19,19 @@ export const instantDateTime = (iso: string, timeZone: string) =>
     minute: '2-digit',
   }).format(new Date(iso));
 
+/** Deadline including seconds and the Second Home's local UTC offset. */
+export const requestDeadline = (iso: string, timeZone: string) =>
+  new Intl.DateTimeFormat('pt-BR', {
+    timeZone,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZoneName: 'shortOffset',
+  }).format(new Date(iso));
+
 const DAY_MS = 86_400_000;
 
 /** Noite seguinte (data civil), para o checkout de `[checkin, checkout)`. */
