@@ -1,4 +1,6 @@
 import { transactionQueryable, type SentRequest } from '../luxchange/request-support';
+import { prepareDirect, type DirectPayment } from '../luxchange/direct-support';
+import { consumeCredits, createPostgresCreditStore } from '@/features/credits';
 import { writeAcceptance } from '../luxchange/w22-support';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -127,12 +129,14 @@ function scoped<I extends { second_home_id: string }, R extends FeeResult | Reco
   command: string,
   input: z.ZodType<I>,
   body: CommandHandler<I, R, Tx>['execute'],
+  partyId?: string,
 ): CommandHandler<I, R, Tx> {
   return {
     command,
     input,
     secondHomeId: (value) => value.second_home_id,
-    scope: (value) => ({ type: 'second_home', id: value.second_home_id }),
+    scope: (value) =>
+      partyId ? { type: 'party', id: partyId } : { type: 'second_home', id: value.second_home_id },
     async execute(context) {
       context.audit({ objectType: 'billing_test', objectId: command, before: null, after: null });
       return body(context);
@@ -149,17 +153,42 @@ export function feeHandler(
   b: BillingHarness,
   command: 'send_request' | 'create_direct',
   settleInSameOperation = false,
+  direct?: { readonly nights: readonly string[]; readonly payment: DirectPayment },
 ) {
   return scoped<z.infer<typeof feeInput>, FeeResult>(
     command,
     feeInput,
     async ({ input, tx, locks, operationId, actor, requireEligibleMembership }) => {
       const party = (actor as { actingPartyId: string }).actingPartyId;
-      await requireEligibleMembership([party]);
+      const client = transactionQueryable(tx);
+      if (direct) {
+        await prepareDirect(
+          client,
+          b.titular,
+          input.second_home_id,
+          direct.nights,
+          direct.payment.key,
+          { operationId, lockMembership: () => requireEligibleMembership([party]) },
+        );
+      } else {
+        await requireEligibleMembership([party]);
+      }
       const resolved = await resolveEconomicTerms(tx, locks, createPostgresEconomicTermsStore(), {
         parameters: ['luxchange_fee_minimum', 'luxchange_fee_rate'],
       });
-      await recordEconomicSnapshot(tx, operationId, resolved);
+      if (direct) {
+        await client.query('SELECT app.lock_direct_lots($1)', [operationId]);
+        await consumeCredits(
+          { tx, locks, operationId },
+          { store: createPostgresCreditStore() },
+          {
+            partyId: party,
+            quantity: direct.payment.intent.credits,
+          },
+        );
+      } else {
+        await recordEconomicSnapshot(tx, operationId, resolved);
+      }
       const terms = {
         ...resolved,
         prlTotal: { amountMinor: input.prl_total_minor, currency: 'BRL' as const },
@@ -174,11 +203,12 @@ export function feeHandler(
           terms,
         },
       );
-      if (settleInSameOperation)
+      if (settleInSameOperation || direct)
         await recordFeeSettlement(context, { store: b.store }, { feeChargeId: fee.feeChargeId });
       if (input.fail_after_charge === true) throw new CommandRejection('ERR_CAPACITY_UNAVAILABLE');
       return { fee_charge_id: fee.feeChargeId, amount_minor: fee.amountMinor.toString() };
     },
+    direct ? b.titular.partyId : undefined,
   );
 }
 

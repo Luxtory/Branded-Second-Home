@@ -69,9 +69,12 @@ describe('W21 — vínculos do envio no banco (ADR-0037 §4)', () => {
 
   it('a Request nasce só na operação send_request do solicitante para a Second Home solicitada', async () => {
     const { r, spec } = await plain();
-    // Noutro command, nem a política aceita entra no snapshot; sem ela, a própria Request é recusada pelo vínculo.
-    await expect(sendIn('create_direct', f.holder.homeId, spec)).rejects.toEqual(
+    // Um command alheio a Luxchange recusa qualquer política. O Direct também recusa a política da Request.
+    await expect(sendIn('deposit_capacity', f.holder.homeId, spec)).rejects.toEqual(
       constraint('economic_snapshot_policy_mechanism'),
+    );
+    await expect(sendIn('create_direct', f.holder.homeId, spec)).rejects.toEqual(
+      constraint('economic_snapshot_policy_version'),
     );
     await expect(
       sendIn('create_direct', f.holder.homeId, { ...spec, tamper: { skip: ['policy'] } }),

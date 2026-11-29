@@ -874,6 +874,7 @@ export interface AppPayment {
   created_at: Timestamp;
   created_by_user_id: string;
   currency: string;
+  direct_intent: Json | null;
   id: string;
   idempotency_key: string;
   payer_party_id: string;

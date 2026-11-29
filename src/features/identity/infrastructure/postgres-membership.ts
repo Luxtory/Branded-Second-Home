@@ -81,20 +81,21 @@ export const postgresMembershipStore: MembershipStore<DatabaseTransaction> = {
 };
 
 /**
- * Verificação de elegibilidade do executor (TECH-050, TECH-053; ADR-0031 §5): `FOR SHARE` nas linhas das parties, em
- * ordem crescente de `party_id`, mantido até o commit — uma mudança concorrente espera esta ação, e uma mudança em curso
- * faz esta leitura esperar e ver o estado confirmado. Sem linha = sem Membership = não elegível.
+ * Verificação de elegibilidade do executor (TECH-050, TECH-053; ADR-0031 §5). Trava as parties em ordem crescente
+ * antes de reler o estado. Direct usa FOR NO KEY UPDATE já na classe 3, coordenando a originação de lotes e
+ * evitando promover duas travas FOR SHARE concorrentes. Os outros commands continuam usando FOR SHARE.
  */
 export const postgresMembershipGate: MembershipGate<DatabaseTransaction> = {
-  async ineligible(tx, partyIds) {
+  async ineligible(tx, partyIds, spec) {
     if (partyIds.length === 0) return [];
-    const rows = await tx
+    const query = tx
       .selectFrom('app.membership')
       .select(['party_id', 'state'])
       .where('party_id', 'in', [...partyIds])
-      .orderBy('party_id')
-      .forShare()
-      .execute();
+      .orderBy('party_id');
+    const rows = await (
+      spec.name === 'create_direct' ? query.forNoKeyUpdate() : query.forShare()
+    ).execute();
     const states = new Map(rows.map((row) => [row.party_id, toState(row.state)]));
     return partyIds.filter((partyId) => !isMembershipEligible(states.get(partyId) ?? null));
   },

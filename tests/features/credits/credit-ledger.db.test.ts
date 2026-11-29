@@ -26,6 +26,14 @@ import {
   postgresEconomicSnapshotRecorder,
   resolveEconomicTerms,
 } from '@/features/pricing';
+import {
+  inventoryNights,
+  payDirect,
+  prepareDirect,
+  chargeDirect,
+  publishDirectPolicy,
+  type DirectPayment,
+} from '../luxchange/direct-support';
 import { depositRunner } from '../luxchange/luxchange-support';
 import { writeAcceptance } from '../luxchange/w22-support';
 import { staffRunner } from '../pricing/pricing-support';
@@ -74,12 +82,14 @@ function scoped<I extends { second_home_id: string }>(
   command: string,
   input: z.ZodType<I>,
   body: CommandHandler<I, MovementsResult, Tx>['execute'],
+  partyId?: string,
 ): CommandHandler<I, MovementsResult, Tx> {
   return {
     command,
     input,
     secondHomeId: (value) => value.second_home_id,
-    scope: (value) => ({ type: 'second_home', id: value.second_home_id }),
+    scope: (value) =>
+      partyId ? { type: 'party', id: partyId } : { type: 'second_home', id: value.second_home_id },
     async execute(context) {
       context.audit({ objectType: 'credit_test', objectId: command, before: null, after: null });
       return body(context);
@@ -109,20 +119,39 @@ const originateHandler = scoped(
   },
 );
 
-const directHandler = scoped(
-  'create_direct',
-  homeScope.extend({ quantity: z.string() }),
-  async ({ input, tx, locks, operationId, actor, requireEligibleMembership }) => {
-    const party = partyOf(actor as { kind: string; actingPartyId: string });
-    await requireEligibleMembership([party]);
-    return summary(
-      await consumeCredits({ tx, locks, operationId }, deps, {
+const directHandlerFor = (fixture?: {
+  readonly actor: CreditTitular;
+  readonly payment: DirectPayment;
+  readonly nights: readonly string[];
+}) =>
+  scoped(
+    'create_direct',
+    homeScope.extend({ quantity: z.string() }),
+    async ({ input, tx, locks, operationId, actor, requireEligibleMembership }) => {
+      const party = partyOf(actor as { kind: string; actingPartyId: string });
+      const client = transactionQueryable(tx);
+      if (fixture) {
+        await prepareDirect(
+          client,
+          fixture.actor,
+          input.second_home_id,
+          fixture.nights,
+          fixture.payment.key,
+          { operationId, lockMembership: () => requireEligibleMembership([party]) },
+        );
+        await client.query('SELECT app.lock_direct_lots($1)', [operationId]);
+      } else {
+        await requireEligibleMembership([party]);
+      }
+      const movements = await consumeCredits({ tx, locks, operationId }, deps, {
         partyId: party,
         quantity: input.quantity,
-      }),
-    );
-  },
-);
+      });
+      if (fixture) await chargeDirect(client, operationId, fixture.payment);
+      return summary(movements);
+    },
+    fixture?.actor.partyId,
+  );
 
 /**
  * Garantia pelo `holdCredits` (FEFO do slice) sobre o lastro da W21 (ADR-0037 §4): a mesma transação grava a Request das
@@ -221,13 +250,18 @@ const withdrawHandler = scoped(
   },
 );
 
+const directHandler = directHandlerFor();
+
 const nextYear = new Date().getUTCFullYear() + 1;
 
 describe('W17 — mecanismos dos Créditos (ADR-0033)', () => {
   let c: CreditsHarness;
+  let directFixture: RequestFixture;
 
   beforeAll(async () => {
     c = await creditsHarness();
+    directFixture = await requestFixture(c);
+    await publishDirectPolicy(directFixture);
   }, 240_000);
   afterAll(async () => {
     await c?.h.close();
@@ -235,6 +269,19 @@ describe('W17 — mecanismos dos Créditos (ADR-0033)', () => {
 
   async function freshParty(): Promise<CreditTitular> {
     return secondTitular(c);
+  }
+
+  async function directRun(party: CreditTitular, quantity: string) {
+    const nights = await inventoryNights(directFixture, [prlForCredits(directFixture, quantity)]);
+    const payment = await payDirect(directFixture, party, nights);
+    return {
+      execute: () =>
+        titularExecutor(c, party)(
+          directHandlerFor({ actor: party, payment, nights }),
+          { second_home_id: directFixture.holder.homeId, quantity },
+          payment.key,
+        ),
+    };
   }
 
   async function committed<R>(
@@ -295,9 +342,9 @@ describe('W17 — mecanismos dos Créditos (ADR-0033)', () => {
       ];
       expect(a.expires_at).toEqual(b.expires_at);
       expect(a.expires_at.getUTCMonth()).toBe(1);
-      const result = await committed<MovementsResult>(
-        titularExecutor(c, party)(directHandler, { second_home_id: party.homeId, quantity: '25' }),
-      );
+      const direct = await directRun(party, '25');
+      const result = await committed<MovementsResult>(direct.execute());
+      expect(await direct.execute()).toMatchObject({ status: 'committed', replayed: true, result });
       expect(result.movements).toEqual([
         { lot: tiedEarly, quantity: '10' },
         { lot: tiedLate, quantity: '10' },
@@ -416,9 +463,9 @@ describe('W17 — mecanismos dos Créditos (ADR-0033)', () => {
     it('dois Direct sobre os mesmos Créditos: exatamente um confirma', async () => {
       const party = await freshParty();
       await originate(c, '10', { titular: party });
-      const run = titularExecutor(c, party);
-      const input = { second_home_id: party.homeId, quantity: '7' };
-      const outcomes = await Promise.all([run(directHandler, input), run(directHandler, input)]);
+      const first = await directRun(party, '7');
+      const second = await directRun(party, '7');
+      const outcomes = await Promise.all([first.execute(), second.execute()]);
       expect(outcomes.map((outcome) => outcome.status).sort()).toEqual(['committed', 'rejected']);
       expect(outcomes.find((outcome) => outcome.status === 'rejected')).toMatchObject({
         code: 'ERR_CREDITS_INSUFFICIENT',
@@ -461,9 +508,7 @@ describe('W17 — mecanismos dos Créditos (ADR-0033)', () => {
     it('antes do vencimento volta a available; depois, expired; nunca acima do consumido', async () => {
       const party = await freshParty();
       const lot = await originate(c, '10', { titular: party });
-      await committed(
-        titularExecutor(c, party)(directHandler, { second_home_id: party.homeId, quantity: '6' }),
-      );
+      await committed((await directRun(party, '6')).execute());
       const { rows } = await c.h.database.pool.query<{ id: string }>(
         `SELECT id FROM app.credit_entry WHERE lot_id = $1 AND movement = 'consume'`,
         [lot],
