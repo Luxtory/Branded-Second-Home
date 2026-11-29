@@ -210,7 +210,7 @@ describe('W22 E1 — reserva de destino [REQ-064][REQ-096][TECH-023][TECH-052]',
       ).rejects.toMatchObject(
         channel === 'luxchange_request'
           ? violation('luxchange_request_occupancy_custody')
-          : { code: '42501' },
+          : violation('luxchange_direct_occupancies'),
       );
     }
 

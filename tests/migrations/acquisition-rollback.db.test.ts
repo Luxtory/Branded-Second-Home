@@ -29,6 +29,8 @@ describe('W8 — rollback concorrente preserva fatos', () => {
           // Later migrations (W13 booking lifecycle, W12 booking on stake/holding, W11 balance on stake, W10 custody on
           // stake, W9 draw tables on stake/holding) roll back first, newest first.
           for (const migration of [
+            // W23 Direct RLS depends on the booking party column introduced in W22.
+            '20261129175502_luxchange_direct_integrity',
             // Restore the W22/E1 ledger trigger, then W21's catalog before dropping Request dependencies.
             '20261128024452_luxchange_guarantee_release_validity',
             '20261126164050_luxchange_request_accept',

@@ -461,23 +461,25 @@ describe('custódia e selagem: barreiras do banco (W10)', () => {
         authorization_ref: 'base:request',
       };
       await asOwner(h, (client, op) => transition(client, op, owner, nextYear('07-04'), cession));
-      // Exercise the shared matrix directly. W22 tests insert occupancies against a real accepted Request.
-      const { rows } = await h.database.pool.query<{ same_operation: boolean; valid: boolean }>(
-        `SELECT p.same_operation, app.occupancy_pair_valid(
+      // W22 and W23 test actual occupancy writes. Compare both channels against the same real custody here.
+      const { rows } = await h.database.pool.query<{ channel: string; same_operation: boolean; valid: boolean }>(
+        `SELECT ch.channel, p.same_operation, app.occupancy_pair_valid(
            jsonb_populate_record(NULL::app.date_occupancy,
-             jsonb_build_object('channel', 'luxchange_request', 'opened_by_operation', p.operation_id)), c
+             jsonb_build_object('channel', ch.channel, 'opened_by_operation', p.operation_id)), c
          ) AS valid
          FROM app.date_custody c
+         CROSS JOIN (VALUES ('luxchange_request'), ('luxchange_direct')) ch(channel)
          CROSS JOIN LATERAL (VALUES (true, c.opened_by_operation), (false, $3::uuid)) p(same_operation, operation_id)
          WHERE c.second_home_id = $1 AND c.stay_date = $2 AND c.closed_at IS NULL
-         ORDER BY p.same_operation DESC`,
+         ORDER BY ch.channel DESC, p.same_operation DESC`,
         [owner, nextYear('07-04'), randomUUID()],
       );
       expect(rows).toEqual([
-        { same_operation: true, valid: true },
-        { same_operation: false, valid: false },
+        { channel: 'luxchange_request', same_operation: true, valid: true },
+        { channel: 'luxchange_request', same_operation: false, valid: false },
+        { channel: 'luxchange_direct', same_operation: true, valid: true },
+        { channel: 'luxchange_direct', same_operation: false, valid: true },
       ]);
-      await asOwner(h, (client, op) => occupy(client, op, owner, nextYear('07-04'), 'luxchange_direct'));
     });
 
     it('[TECH-021] custódia ocupada só fecha depois da liberação; ocupação sobre custódia fechada falha', async () => {

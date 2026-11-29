@@ -293,7 +293,7 @@ describe('W12 — reserva de uso próprio: fronteira no banco com os privilégio
         constraint('booking_operation_provenance'),
       );
       await expect(asApp(a, co.homeId, (c, op) => insertBooking(c, op, { ...base, channel: 'luxchange_direct' }))).rejects.toEqual(
-        constraint('booking_channel_not_enabled'),
+        constraint('luxchange_direct_transaction'),
       );
       const stranger = { ...a, userId: randomUUID() };
       await h.database.pool.query('INSERT INTO auth.users(id) VALUES ($1)', [stranger.userId]);
