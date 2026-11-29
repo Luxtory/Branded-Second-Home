@@ -179,7 +179,7 @@ async function submitRequest(
 
 async function openReceived(holder: Page, label: string, touch: boolean, capture?: string) {
   await holder.goto(luxchangePaths.requests);
-  const entry = received(holder).getByRole('link', { name: new RegExp(label) });
+  const entry = received(holder).getByRole('link', { name: label });
   await expect(entry).toBeVisible();
   if (capture !== undefined) await gate(holder, [], capture);
   await interact(entry, touch);
