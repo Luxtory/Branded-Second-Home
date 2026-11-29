@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- W22 — Aceite e recusa da Request Luxchange (REQ-061, REQ-063, REQ-064, REQ-096; PD-006, PD-012; ADR-0037).
+  O detentor revisa as datas e os Créditos a receber em Recebidas e decide pela solicitação. No aceite, a mesma
+  transação confirma a reserva do solicitante, registra as cessões, consome a Garantia e o complemento aplicáveis,
+  origina os lotes de Créditos e encerra as concorrentes. Na recusa e nos demais encerramentos pré-aceite, os
+  compromissos são liberados e a devolução integral da Taxa de intermediação acompanha o estado real do estorno.
+  A Carteira distingue os Créditos da cessão dos Créditos do complemento, e o detalhe da Request mostra a reserva
+  do solicitante. API: `POST /v1/luxchange/requests/{requestId}/accept` e `/{requestId}/reject`.
+  As migrations 73 e 74 entregam as transições e conferências da W22 e usam o instante do ledger para decidir a
+  validade na liberação da Garantia. Capabilities fechadas.
+
 - W21 — Request Luxchange: envio (REQ-062; PD-005, PD-007, PD-012; TECH-073; ADR-0037). O Titular pede noites contínuas
   da Second Home de outro membro com Créditos em Garantia e, se quiser, com datas próprias comprometidas (Créditos
   potenciais, que só viram Créditos no aceite), paga a Taxa de intermediação antes do envio e acompanha ou retira a
