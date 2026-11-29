@@ -33,6 +33,7 @@ import { STATEMENT_PAGE_SIZE, pageCount, type WalletQuery } from './wallet-forma
  */
 export interface WalletLotView extends WalletLot {
   readonly situation: LotSituation;
+  readonly requestOrigin: LotRow['request_origin'];
 }
 
 export interface WalletEntryView {
@@ -79,6 +80,7 @@ interface LotRow {
   readonly originated_at: Date;
   readonly expires_at: Date;
   readonly origin_command: string;
+  readonly request_origin: 'requested_capacity' | 'complement' | null;
 }
 
 interface EntryRow {
@@ -92,7 +94,7 @@ interface EntryRow {
   readonly created_at: Date;
 }
 
-const toLot = (row: LotRow): WalletLot => ({
+const toLot = (row: LotRow): Omit<WalletLotView, 'situation'> => ({
   id: row.id,
   quantity: canonicalQuantity(row.quantity),
   held: canonicalQuantity(row.held),
@@ -102,6 +104,7 @@ const toLot = (row: LotRow): WalletLot => ({
   originatedAt: new Date(row.originated_at),
   expiresAt: new Date(row.expires_at),
   originCommand: row.origin_command,
+  requestOrigin: row.request_origin,
 });
 
 const toEntry = (row: EntryRow): WalletEntryView => ({
@@ -116,9 +119,15 @@ const toEntry = (row: EntryRow): WalletEntryView => ({
 
 async function partyLots(tx: DatabaseTransaction, partyId: string): Promise<LotRow[]> {
   const { rows } = await sql<LotRow>`
-    SELECT id, quantity::text, held::text, consumed::text, expired::text, available::text, originated_at, expires_at,
-           origin_command
-      FROM app.credit_lot WHERE party_id = ${partyId}`.execute(tx);
+    SELECT l.id, l.quantity::text, l.held::text, l.consumed::text, l.expired::text, l.available::text,
+           l.originated_at, l.expires_at, l.origin_command,
+           CASE WHEN l.origin_command = 'accept_request' THEN
+             CASE WHEN EXISTS (SELECT 1 FROM app.luxchange_request r
+                                WHERE r.closed_by_operation = l.origin_operation_id AND r.state = 'accepted'
+                                  AND r.requester_party_id = l.party_id)
+                  THEN 'complement' ELSE 'requested_capacity' END
+           END AS request_origin
+      FROM app.credit_lot l WHERE l.party_id = ${partyId}`.execute(tx);
   return rows;
 }
 

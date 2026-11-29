@@ -15,9 +15,11 @@ import {
   type Clock,
   type Database,
   type EnvSource,
+  type JsonValue,
   type LogPort,
 } from '@/features/platform';
-import type { RequestClosingResult } from '../application/close-request';
+import { acceptRequestInput, type AcceptRequestResult } from '../application/accept-request';
+import { rejectRequestInput, type RequestClosingResult } from '../application/close-request';
 import {
   payRequestFee,
   processRequestRefunds,
@@ -26,6 +28,8 @@ import {
 } from '../application/request-flow';
 import { sendRequestInput, type SendRequestResult } from '../application/send-request';
 import {
+  createAcceptRequestProductionHandler,
+  createRejectRequestProductionHandler,
   createSendRequestProductionHandler,
   createWithdrawRequestProductionHandler,
 } from './request-handlers';
@@ -49,6 +53,13 @@ const requestShape = sendRequestInput.pick({
   checkout: true,
   complement: true,
 });
+const decisionPartyId = rejectRequestInput.shape.party_id.toLowerCase();
+const acceptRequestBody = acceptRequestInput
+  .omit({ request_id: true })
+  .extend({ party_id: decisionPartyId });
+const rejectRequestBody = rejectRequestInput
+  .omit({ request_id: true })
+  .extend({ party_id: decisionPartyId });
 
 export interface RequestRouteDependencies {
   readonly source?: EnvSource;
@@ -189,30 +200,87 @@ export function createSendRequestRoute(deps: RequestRouteDependencies = {}) {
  * rota do Titular; depois da resposta de um commit novo, o estorno da Taxa é processado no PSP.
  */
 export function createWithdrawRequestRoute(deps: RequestRouteDependencies = {}) {
-  const { database, flow, afterResponse } = resolved(deps);
+  const runtime = resolved(deps);
   return createTitularCommandRoute({
     ...pick(deps),
-    handler: () => createWithdrawRequestProductionHandler(database()),
+    handler: () => createWithdrawRequestProductionHandler(runtime.database()),
     holdings: (db) => createHoldingDirectory(db),
     includePartyId: true,
-    pathInput: (request) => {
-      const id = /\/luxchange\/requests\/([^/]+)\/withdraw\/?$/.exec(
-        new URL(request.url).pathname,
-      )?.[1];
-      return id !== undefined && UUID.test(id) ? { request_id: id.toLowerCase() } : null;
-    },
+    pathInput: requestPathInput('withdraw'),
     successStatus: HTTP_OK,
     maxBodyBytes: MAX_BODY_BYTES,
-    afterOutcome: (outcome, { log, correlationId }) => {
-      if (outcome?.status !== 'committed' || outcome.replayed) return;
-      afterResponse(() =>
-        processRequestRefunds(
-          flow(database(), log),
-          [(outcome.result as RequestClosingResult).refund_id],
-          correlationId,
-        ),
-      );
-    },
+    afterOutcome: afterRequestRefunds(runtime, (result: RequestClosingResult) => [
+      result.refund_id,
+    ]),
+  });
+}
+
+const requestPathInput = (action: 'withdraw' | 'accept' | 'reject') => (request: Request) => {
+  const match = /\/luxchange\/requests\/([^/]+)\/(withdraw|accept|reject)\/?$/.exec(
+    new URL(request.url).pathname,
+  );
+  const id = match?.[1];
+  return match?.[2] === action && id !== undefined && UUID.test(id)
+    ? { request_id: id.toLowerCase() }
+    : null;
+};
+
+function afterRequestRefunds<R extends JsonValue>(
+  { database, flow, afterResponse }: ReturnType<typeof resolved>,
+  refundIds: (result: R) => readonly string[],
+): NonNullable<TitularCommandRouteOptions<unknown, R>['afterOutcome']> {
+  return (outcome, { log, correlationId }) => {
+    if (outcome?.status !== 'committed' || outcome.replayed) return;
+    const ids = refundIds(outcome.result);
+    if (ids.length > 0)
+      afterResponse(() => processRequestRefunds(flow(database(), log), ids, correlationId));
+  };
+}
+
+/** `POST /v1/luxchange/requests/{requestId}/accept` (OpenAPI `acceptRequest`). */
+export function createAcceptRequestRoute(deps: RequestRouteDependencies = {}) {
+  const runtime = resolved(deps);
+  return createTitularCommandRoute({
+    ...pick(deps),
+    handler: () => createAcceptRequestProductionHandler(runtime.database()),
+    holdings: createHoldingDirectory,
+    includePartyId: true,
+    bodySchema: acceptRequestBody,
+    pathInput: requestPathInput('accept'),
+    successStatus: HTTP_CREATED,
+    maxBodyBytes: MAX_BODY_BYTES,
+    projectResult: ({ receipt }) => ({
+      request_id: receipt.request_id,
+      state: receipt.state,
+      booking_id: receipt.booking_id,
+      nights: receipt.nights,
+      holder_lot: {
+        lot_id: receipt.holder_lot.lot_id,
+        credits: receipt.holder_lot.credits,
+        originated_at: receipt.holder_lot.originated_at,
+        expires_at: receipt.holder_lot.expires_at,
+      },
+    }),
+    afterOutcome: afterRequestRefunds(runtime, (result: AcceptRequestResult) => result.refund_ids),
+  });
+}
+
+/** `POST /v1/luxchange/requests/{requestId}/reject` (OpenAPI `rejectRequest`). */
+export function createRejectRequestRoute(deps: RequestRouteDependencies = {}) {
+  const runtime = resolved(deps);
+  return createTitularCommandRoute({
+    ...pick(deps),
+    handler: () => createRejectRequestProductionHandler(runtime.database()),
+    holdings: createHoldingDirectory,
+    includePartyId: true,
+    bodySchema: rejectRequestBody,
+    pathInput: requestPathInput('reject'),
+    successStatus: HTTP_OK,
+    maxBodyBytes: MAX_BODY_BYTES,
+    projectResult: ({ state }) => ({ state }),
+    afterOutcome: afterRequestRefunds(runtime, (result: RequestClosingResult) => [
+      result.refund_id,
+    ]),
   });
 }
 
@@ -227,3 +295,5 @@ export const previewRequest = withRoute(createRequestPreviewRoute());
 export const payRequestFeeRoute = withRoute(createRequestFeePaymentRoute());
 export const sendRequest = withRoute(createSendRequestRoute());
 export const withdrawRequest = withRoute(createWithdrawRequestRoute());
+export const acceptRequest = withRoute(createAcceptRequestRoute());
+export const rejectRequest = withRoute(createRejectRequestRoute());

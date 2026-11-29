@@ -29,6 +29,7 @@ import {
   secondTitular,
   TEST_VALIDITY_MONTHS,
 } from '../credits/credits-support';
+import { addStaff, type Staff } from '../pricing/pricing-support';
 import {
   activeCustody,
   book,
@@ -54,6 +55,8 @@ describe('W20 — depósito Luxchange pelo command (REQ-051, REQ-060)', () => {
   let d: DepositHarness;
   let owner: CreditTitular;
   let run: ReturnType<typeof depositRunner>;
+  let superAdmin: Staff;
+  let reviewedNights: readonly [string, string];
 
   /**
    * Termos que o Titular revisou: os mesmos que o servidor calcula para as noites e o PRL publicado — Créditos de cada
@@ -76,6 +79,11 @@ describe('W20 — depósito Luxchange pelo command (REQ-051, REQ-060)', () => {
     d = await depositHarness();
     owner = d.c.titular;
     run = depositRunner(d, owner);
+    // Establish the grant and original PRL before the test that republishes it.
+    superAdmin = await addStaff(d.c.h, 'super_admin');
+    reviewedNights = [depositDate(13), depositDate(14)];
+    const [a, b] = reviewedNights;
+    await publishPrl(d, owner.homeId, { [a]: '40000', [b]: '60000' });
     // Noites 0..12: PRL publicado (a 5 e a 6 ficam sem PRL de propósito para provar que não entram no total).
     const nights: Record<string, string> = {};
     for (let offset = 0; offset <= 12; offset += 1)
@@ -335,13 +343,15 @@ describe('W20 — depósito Luxchange pelo command (REQ-051, REQ-060)', () => {
   });
 
   it('[ADR-0036 §8][REQ-052] termos revisados por noite: valores trocados com a mesma soma são recusados; versões novas com os mesmos valores confirmam', async () => {
-    const [a, b] = [depositDate(13), depositDate(14)];
-    await publishPrl(d, owner.homeId, { [a]: '40000', [b]: '60000' });
+    const [a, b] = reviewedNights;
     // A revisão mostrou 4.000 e 6.000 (total 10.000). O Super Admin altera para 4.500 e 5.500: a soma não muda.
     const reviewed = input(owner.homeId, [a, b], 100_000n, [40_000n, 60_000n]);
-    expect((await changePrl(d, owner.homeId, { [a]: '45000', [b]: '55000' })).status).toBe(
-      'committed',
-    );
+    const prlChange = await changePrl(d, owner.homeId, { [a]: '45000', [b]: '55000' }, superAdmin);
+    const rejection =
+      prlChange.status === 'rejected'
+        ? `${prlChange.code} operationId=${prlChange.operationId}`
+        : undefined;
+    expect(prlChange.status, rejection).toBe('committed');
     const before = await economicFacts(d.c.h.database.pool);
     expect(await run(reviewed)).toMatchObject({
       status: 'rejected',

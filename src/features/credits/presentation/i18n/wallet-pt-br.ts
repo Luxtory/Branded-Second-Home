@@ -61,6 +61,10 @@ export const walletMessages = {
       deposit_capacity: 'Depósito Luxchange',
       accept_request: 'Cessão em Request aceita',
     } as Readonly<Record<string, string>>,
+    requestOrigins: {
+      requested_capacity: 'Cessão das datas solicitadas pelo Luxchange',
+      complement: 'Datas cedidas como complemento no Luxchange',
+    },
     situations: {
       usable: 'Disponível',
       membership_blocked: 'Indisponível por Membership',

@@ -902,3 +902,35 @@ PRL total de R$ 100,00, 12% (R$ 12,00) fica abaixo do mínimo de teste, e o mín
 4. **Rollback:** o `down` da migration 72 recusa com Request, política no snapshot ou a K7 presente; sem linhas, restaura
    exatamente a W20. Reverter só o código nos demais casos.
 
+## Preparar a W22 em produção (Request Luxchange: aceite e recusa)
+
+O checkpoint C4 valida a entrega técnica com as capabilities fechadas. O merge em `main` pode iniciar os jobs
+`migrate` e `deploy` da CI. A decisão de publicar e a decisão de ativar a operação real exigem autorizações
+expressas do fundador.
+
+1. **Antes de uma publicação autorizada (só leitura).** Conferir o SHA aprovado do PR e os gates do C4. Na base da
+   W21, conferir 72 migrations, última `20261125012516`, ausência de linhas K4–K7 em `app.capability_activation` e
+   zero ocorrências em `app.luxchange_invariant_breaches()`, `app.credit_invariant_breaches()`,
+   `app.booking_invariant_breaches()` e `app.billing_invariant_breaches()`. Registrar as contagens de Requests,
+   reservas, lotes, cobranças e estornos para a comparação após a publicação fechada. Confirmar o procedimento
+   de backup e recuperação previsto em D2 e registrar seu estado na decisão do fundador.
+2. **Após a publicação fechada (só leitura).** Conferir o SHA em Production, 74 migrations, última
+   `20261128024452`, K4–K7 ausentes e as mesmas contagens e invariantes. A migration 73
+   (`20261126164050`) introduz os desfechos da W22, a reserva por canal e as conferências de completude. A 74
+   decide a validade da Garantia no instante registrado no ledger. Com as chaves fechadas, o aceite permanece
+   indisponível e o detentor autorizado pode recusar uma Request existente mesmo sem Membership ativa.
+3. **Diagnóstico de desfecho.** Para aceite, correlacionar a operação, a reserva `luxchange_request`, os lotes das
+   parties beneficiárias, o consumo e a apuração da Taxa. A aceitação encerra as concorrentes no mesmo commit.
+   Para recusa ou encerramento pré-aceite, conferir liberação dos compromissos e da Garantia vigente, expiração do
+   saldo liberado quando aplicável, reversão da Taxa e estado do estorno. `pending` significa devolução em
+   processamento. Conferir `pending` e `failed` pelo procedimento de conciliação da W19. Usar a mesma
+   `Idempotency-Key` se o resultado de um comando estiver incerto. Preservar o ledger no diagnóstico.
+4. **Antes de ativar.** Cumprir os gates da W21: D2 com restauração testada, PSP real contratado com aprovação
+   validada na fonte e conciliação W19, PRL e parâmetros versionados, política de Request publicada, limites
+   Upstash verificados, latência de expiração decidida e migration de ativação autorizada. Registrar a decisão
+   do fundador sobre operação enquanto o cancelamento pós-aceite depender da P-11. A ativação pertence a uma
+   decisão operacional separada.
+5. **Reversão.** Planejar e autorizar qualquer rollback separadamente. Observar a ordem 74 → 73. O `down` da 73
+   bloqueia a reversão na presença de desfechos W22, reservas `luxchange_request`, transições de aceite ou recusa,
+   ou K7 ativa. Se o banco bloquear o `down`, preservar os registros e tratar o incidente a partir do schema
+   vigente.

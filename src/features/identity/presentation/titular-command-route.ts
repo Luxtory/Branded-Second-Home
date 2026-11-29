@@ -46,6 +46,10 @@ export interface TitularCommandRouteOptions<I, R extends JsonValue> {
   readonly includePartyId?: boolean;
   /** W21: campos da entrada vindos do caminho (ex.: id da Request); `null` → 400 `ERR_VALIDATION`. */
   readonly pathInput?: (request: Request) => Record<string, unknown> | null;
+  /** Validação do corpo antes de incorporar os parâmetros do caminho. */
+  readonly bodySchema?: z.ZodType<{ party_id: string }>;
+  /** Projeção pública do resultado confirmado, aplicada também no replay. */
+  readonly projectResult?: (result: R) => JsonValue;
   /**
    * W21: efeito depois do desfecho (recusa, commit ou falha técnica — `null`), agendado para depois da resposta
    * (`after()` do Next, padrão): estornos, recuperação de pagamento e disparos. Nunca muda o desfecho do command.
@@ -84,7 +88,7 @@ export function createTitularCommandRoute<I, R extends JsonValue>(
       if (session === null) return errorResponse('ERR_UNAUTHENTICATED', correlationId);
       const body = await readCommandBody(request, options.maxBodyBytes);
       if (!body.ok) return errorResponse(body.code, correlationId);
-      const parsed = representation.safeParse(body.value);
+      const parsed = (options.bodySchema ?? representation).safeParse(body.value);
       if (!parsed.success) return errorResponse('ERR_VALIDATION', correlationId);
       const { party_id: partyId, ...rest } = parsed.data;
       const fromPath = options.pathInput === undefined ? {} : options.pathInput(request);
@@ -123,7 +127,11 @@ export function createTitularCommandRoute<I, R extends JsonValue>(
         throw error;
       }
       options.afterOutcome?.(outcome, details);
-      return commandResponse(outcome, {
+      const responseOutcome =
+        outcome.status === 'committed' && options.projectResult !== undefined
+          ? { ...outcome, result: options.projectResult(outcome.result) }
+          : outcome;
+      return commandResponse<JsonValue>(responseOutcome, {
         correlationId,
         successStatus: options.successStatus,
         log,

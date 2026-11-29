@@ -64,6 +64,10 @@ export interface TitularBookingDetail extends TitularBookingItem {
   readonly cancelledAt: Date | null;
   /** Operação do depósito Luxchange que cedeu a reserva (W20); `null` fora da cessão. */
   readonly depositOperationId: string | null;
+  readonly requestCession: {
+    readonly requestId: string;
+    readonly audience: 'holder' | 'requester';
+  } | null;
   /** Noites liberadas pelo fechamento (cancelamento, no-show ou invalidação); 0 enquanto ativa. */
   readonly releasedNights: number;
   readonly nights: readonly PreviewNight[];
@@ -97,6 +101,7 @@ async function visibleBookings(tx: DatabaseTransaction) {
       sql<string>`b.checkout_date::text`.as('checkoutDate'),
       'b.confirmed_at as confirmedAt',
     ])
+    .where('b.channel', '=', 'own_use')
     .orderBy('b.checkin_date', 'desc')
     .execute();
 }
@@ -231,6 +236,33 @@ export async function readTitularBooking(
   );
 }
 
+/** Resolve links only for the party and own-use booking already authorized by RLS. */
+async function cessionSource(
+  tx: DatabaseTransaction,
+  operationId: string,
+  bookingId: string,
+  partyId: string,
+) {
+  const { rows } = await sql<{
+    command: string;
+    request_id: string | null;
+    audience: 'holder' | 'requester' | null;
+  }>`
+    SELECT o.command, r.id AS request_id,
+           CASE WHEN r.id IS NULL THEN NULL
+                WHEN r.requester_party_id = ${partyId}::uuid THEN 'requester' ELSE 'holder' END AS audience
+      FROM app.operation o
+      LEFT JOIN app.luxchange_request r ON r.closed_by_operation = o.id AND r.state = 'accepted'
+        AND ((r.requester_party_id = ${partyId}::uuid AND EXISTS (
+               SELECT 1 FROM app.luxchange_request_complement_unit u
+                WHERE u.request_id = r.id AND u.booking_id = ${bookingId}::uuid))
+             OR (r.holder_party_id = ${partyId}::uuid AND EXISTS (
+               SELECT 1 FROM app.luxchange_request_night n
+                WHERE n.request_id = r.id AND n.booking_id = ${bookingId}::uuid)))
+     WHERE o.id = ${operationId}::uuid`.execute(tx);
+  return rows[0];
+}
+
 async function detail(
   tx: DatabaseTransaction,
   row: Awaited<ReturnType<typeof visibleBookings>>[number],
@@ -292,6 +324,10 @@ async function detail(
       .executeTakeFirstOrThrow(),
   ]);
   const fact = facts.get(row.id)!;
+  const cession =
+    fact.lastKind === 'cession' && fact.lastOperationId !== null
+      ? await cessionSource(tx, fact.lastOperationId, row.id, booking.party_id)
+      : undefined;
   return {
     ...item(row, fact, now),
     secondHomeId: booking.second_home_id,
@@ -299,7 +335,13 @@ async function detail(
     exception: fact.exception,
     cancellationClass: fact.cancellationClass,
     cancelledAt: cancelledAt === undefined ? null : new Date(cancelledAt.recorded_at),
-    depositOperationId: fact.lastKind === 'cession' ? fact.lastOperationId : null,
+    depositOperationId: cession?.command === 'deposit_capacity' ? fact.lastOperationId : null,
+    requestCession:
+      cession?.command === 'accept_request' &&
+      cession.request_id !== null &&
+      cession.audience !== null
+        ? { requestId: cession.request_id, audience: cession.audience }
+        : null,
     releasedNights: Number(released.n),
     nights: nights.map((night) => ({
       stayDate: night.stay_date,

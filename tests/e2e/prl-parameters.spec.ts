@@ -61,13 +61,6 @@ const nextMonth = (month: string) => {
   return new Date(Date.UTC(year, value, 1)).toISOString().slice(0, 7);
 };
 
-/** Duas noites seguidas no mesmo mês, a partir de amanhã (ou do dia 1 do mês seguinte, no último dia do mês). */
-function twoNights(): [string, string] {
-  let start = addDays(civilToday(), 1);
-  if (addDays(start, 1).slice(0, 7) !== start.slice(0, 7)) start = addDays(start, 1);
-  return [start, addDays(start, 1)];
-}
-
 async function publishParameter(
   section: Locator,
   page: Page,
@@ -93,7 +86,10 @@ test.describe('W16 E4 — PRL e parâmetros econômicos no Admin', () => {
     test.setTimeout(FLOW_TIMEOUT_MS);
     const errors = collectConsoleErrors(page);
     const label = `Second Home W16 ${randomUUID().slice(0, 6)}`;
-    const { home } = await formalizedOwner(page, label);
+    const operationStart = civilToday();
+    const currentYear = operationStart.slice(0, 4);
+    const nextYear = String(Number(currentYear) + 1);
+    const { home } = await formalizedOwner(page, label, operationStart);
 
     // Parâmetros econômicos: ausentes; revisão "vigente → novo" com base e autoridade antes de confirmar.
     await page.goto('/admin/parametros');
@@ -157,8 +153,10 @@ test.describe('W16 E4 — PRL e parâmetros econômicos no Admin', () => {
     await item.getByRole('link', { name: label }).tap();
     // A navegação do toque termina antes do `goto` do mês: duas navegações simultâneas abortam uma delas (ERR_ABORTED).
     await page.waitForURL((url) => url.pathname === `/admin/prl/${home}`);
-    const [first, second] = twoNights();
-    const month = first.slice(0, 7);
+    // Use two sealed Média/Baixa nights and leave January for the full-month selection below.
+    const month = `${nextYear}-04`;
+    const first = `${month}-10`;
+    const second = `${month}-11`;
     const later = `${nextMonth(month)}-10`;
     await page.goto(`/admin/prl/${home}?mes=${month}`);
     const modes = page.getByRole('navigation', { name: 'Modo' });
@@ -280,10 +278,7 @@ test.describe('W16 E4 — PRL e parâmetros econômicos no Admin', () => {
     );
     await expect(page.locator(':focus')).toHaveAttribute('data-date', firstOfNext);
     // Ir direto a um mês na consulta: recarrega o mês pedido e devolve o foco ao seletor de mês.
-    const sameYear = month.slice(0, 4) === nextMonth(month).slice(0, 4);
-    await page
-      .getByLabel(sameYear ? 'Mês' : 'Exercício', { exact: true })
-      .selectOption(sameYear ? month : month.slice(0, 4));
+    await page.getByLabel('Mês', { exact: true }).selectOption(month);
     await expect(page).toHaveURL(new RegExp(`mes=${month}`));
     await expect(page.getByLabel('Mês', { exact: true })).toBeFocused();
 
@@ -296,11 +291,9 @@ test.describe('W16 E4 — PRL e parâmetros econômicos no Admin', () => {
     // Paridade com o SeasonCalendar do legado: ir direto ao mês (exercício + mês, só meses selados), tocar marca e
     // desmarca, noites soltas, "Mês inteiro" aditivo (sem duplicar nem mexer em preço próprio), trocar de mês sem
     // perder nada, voltar pelo atalho da lista, remover uma noite pela lista e limpar.
-    const nextYear = String(Number(month.slice(0, 4)) + 1);
     const jan = (value: number) => `${nextYear}-01-${String(value).padStart(2, '0')}`;
     const title = page.locator('.lx-calendar__title');
     const status = page.getByRole('status');
-    await page.getByLabel('Exercício', { exact: true }).selectOption(nextYear);
     await page.getByLabel('Mês', { exact: true }).selectOption(`${nextYear}-01`);
     await expect(title).toHaveText(new RegExp(`janeiro de ${nextYear}`, 'i'));
     await day(page, jan(5)).tap();
@@ -321,8 +314,8 @@ test.describe('W16 E4 — PRL e parâmetros econômicos no Admin', () => {
     );
     await expect(ownPrice).toHaveValue('777,00');
     await page.getByRole('button', { name: 'Mostrar só os preços próprios' }).tap();
-    await page.getByLabel('Exercício', { exact: true }).selectOption(month.slice(0, 4));
-    await expect(title).toHaveText(new RegExp(month.slice(0, 4)));
+    await page.getByLabel('Exercício', { exact: true }).selectOption(currentYear);
+    await expect(title).toContainText(currentYear);
     await picked
       .getByRole('button', { name: `janeiro de ${nextYear}: 31 noites (1 com preço próprio)` })
       .tap();

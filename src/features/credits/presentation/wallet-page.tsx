@@ -112,7 +112,13 @@ function Lots({ view }: { readonly view: WalletView }) {
               id: lot.id,
               title: lots.itemTitle(shortCode(lot.id)),
               attributes: [
-                { label: lots.origin, value: lots.origins[lot.originCommand] ?? text.unknown },
+                {
+                  label: lots.origin,
+                  value:
+                    lot.requestOrigin === null
+                      ? (lots.origins[lot.originCommand] ?? text.unknown)
+                      : lots.requestOrigins[lot.requestOrigin],
+                },
                 { label: lots.quantity, value: credits(lot.quantity) },
                 {
                   label: lots.available,

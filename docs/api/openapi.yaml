@@ -2407,6 +2407,137 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
 
+  /luxchange/requests/{requestId}/accept:
+    post:
+      tags: [luxchange]
+      summary: Aceita a Request e cede as datas solicitadas
+      description: |
+        Command crítico `accept_request` (ADR-0037 §8, §10 e §14). A party representada é a detentora registrada na
+        Request. Exige sessão do Titular e mesma origem. O command revalida elegibilidade, prazo e termos do envio. Os Créditos
+        apresentados ao detentor são confirmados por `expected_credits`.
+        Request alheia ou inexistente → 404 `ERR_NOT_FOUND`. Conflitos → 409 `ERR_STATE_TRANSITION`,
+        `ERR_CONCURRENT_CONFIRMATION`, `ERR_REQUEST_TERMS_CHANGED` ou `ERR_IDEMPOTENCY_CONFLICT`.
+        K4, K5 e K7 são exigidas, além da K6 quando há complemento. Chave fechada → 503 `ERR_UNAVAILABLE`, sem gravação.
+        Em um commit novo, o servidor agenda o processamento dos estornos das concorrentes após a resposta.
+      operationId: acceptRequest
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LuxchangeRequestAccept'
+      responses:
+        '201':
+          description: Comprovante do detentor com as datas cedidas e seu lote de Créditos
+          headers:
+            x-correlation-id:
+              $ref: '#/components/headers/CorrelationId'
+            idempotency-replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LuxchangeRequestAcceptedReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PrlPayloadTooLarge'
+          description: '`ERR_PAYLOAD_TOO_LARGE`: corpo acima de 64 KiB efetivos.'
+        '415':
+          $ref: '#/components/responses/AcquisitionUnsupportedMediaType'
+        '422':
+          description: '`ERR_MEMBERSHIP_INELIGIBLE`, `ERR_CAPACITY_UNAVAILABLE` ou `ERR_MIN_NOTICE`.'
+          headers:
+            x-correlation-id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /luxchange/requests/{requestId}/reject:
+    post:
+      tags: [luxchange]
+      summary: Recusa a Request pendente
+      description: |
+        Command `reject_request` (ADR-0037 §10 e §14.6). A party representada é a detentora registrada na Request.
+        Exige sessão do Titular e mesma origem. A recusa independe de Membership ativa e de capabilities. O banco
+        registra `expired` se o prazo já venceu. Request alheia ou inexistente → 404 `ERR_NOT_FOUND`. Conflitos → 409
+        `ERR_STATE_TRANSITION` ou `ERR_IDEMPOTENCY_CONFLICT`.
+        Em um commit novo, o servidor agenda o processamento do estorno após a resposta.
+      operationId: rejectRequest
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LuxchangeRequestReject'
+      responses:
+        '200':
+          description: Estado do encerramento decidido pelo banco
+          headers:
+            x-correlation-id:
+              $ref: '#/components/headers/CorrelationId'
+            idempotency-replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LuxchangeRequestRejected'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PrlPayloadTooLarge'
+          description: '`ERR_PAYLOAD_TOO_LARGE`: corpo acima de 64 KiB efetivos.'
+        '415':
+          $ref: '#/components/responses/AcquisitionUnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
   /admin/policies:
     post:
       tags: [admin, pricing]
@@ -4965,6 +5096,71 @@ components:
           type: string
           format: uuid
           description: Estorno `pending` da Taxa (não concluído na resposta).
+    LuxchangeRequestAccept:
+      type: object
+      additionalProperties: false
+      required: [party_id, expected_credits]
+      properties:
+        party_id:
+          type: string
+          format: uuid
+        expected_credits:
+          type: string
+          pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{0,11}[1-9])?$'
+          not: { const: '0' }
+          description: Quantidade positiva e exata de Créditos mostrada ao detentor na revisão.
+    LuxchangeRequestAcceptedReceipt:
+      type: object
+      additionalProperties: false
+      required: [request_id, state, booking_id, nights, holder_lot]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        state:
+          const: accepted
+        booking_id:
+          type: string
+          format: uuid
+        nights:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: date
+        holder_lot:
+          type: object
+          additionalProperties: false
+          required: [lot_id, credits, originated_at, expires_at]
+          properties:
+            lot_id:
+              type: string
+              format: uuid
+            credits:
+              type: string
+              pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{0,11}[1-9])?$'
+              not: { const: '0' }
+            originated_at:
+              type: string
+              format: date-time
+            expires_at:
+              type: string
+              format: date-time
+    LuxchangeRequestReject:
+      type: object
+      additionalProperties: false
+      required: [party_id]
+      properties:
+        party_id:
+          type: string
+          format: uuid
+    LuxchangeRequestRejected:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          enum: [declined, expired]
     LuxchangeDepositRequest:
       type: object
       additionalProperties: false
