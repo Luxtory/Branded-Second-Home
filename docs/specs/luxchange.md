@@ -482,3 +482,26 @@ complemento.
 Migration 73 aplicada pelo pipeline com K4–K7 sem linha; nada aceitável em Production. Ativação só depois de D2, PSP
 validado, parâmetros e política `luxchange_request` publicados e da decisão sobre operar sem cancelamento pós-aceite
 enquanto a P-11 estiver aberta, por migration e autorização do fundador.
+
+
+## 15. W23 — Luxchange Direct
+
+Escopo proposto no C0b. E1 aguarda autorização expressa. Referências:
+[plano W23](../plan/w23-luxchange-direct.md), `01` §§23–24, `02` REQ-035, REQ-065 e PD-009,
+`03` TECH-061, TECH-080–083 e TECH-053/054. Os contratos canônicos prevalecem.
+
+- **Jornada:** Titular com delegação vigente e Membership elegível escolhe um período de noites elegíveis
+  do Inventário Luxtory e revê Créditos, Luxchange Fee monetário e política vigente. Uma noite é válida.
+  A W23 não aplica o limite do Direito de Uso nem a antecedência do depósito. Intervalos mistos seguem TECH-061.
+- **Command:** `create_direct` em `POST /v1/luxchange/direct`, com `Idempotency-Key`, revisão aceita e
+  pagamento aprovado para a mesma tentativa. Prévia sem escrita. O servidor calcula e revalida termos e
+  disponibilidade. Estados pendentes e estornos refletem o estado financeiro confirmado. Revisão de versões
+  divergentes segue a decisão comercial indicada na seção 2D do plano.
+- **Confirmação:** uma reserva `luxchange_direct` da party solicitante, ocupações sobre as custódias vigentes,
+  snapshot, consumo FEFO, Fee e settlement no mesmo commit. Encerramentos incompatíveis da Request são
+  comprovados e registrados na mesma operação, com os efeitos próprios da W21/W22.
+- **Portões:** K4 + K5 + K7 para novos efeitos. Preservar RLS por party, AAL2 nas autoridades aplicáveis,
+  ledger, auditoria e outbox. A W23 cobre prova descartável, sem ativação, PSP real ou cancelamento comercial.
+  P-11 e D2 permanecem requisitos da etapa de operação real.
+
+Provas e marcos C1–C4 constam no [plano W23](../plan/w23-luxchange-direct.md#4-etapas-e-checkpoints).
