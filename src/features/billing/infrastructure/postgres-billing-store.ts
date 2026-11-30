@@ -52,9 +52,11 @@ interface RefundRow {
   readonly provider_payment_id: string;
 }
 
+// Legacy Billing can read the schema restored by the down of migration 75. The JSON key is absent there.
 const PAYMENT_COLUMNS =
   sql.raw(`p.id, p.payer_party_id, p.created_by_user_id, p.purpose, p.amount_minor::text AS amount_minor,
-  p.currency, p.provider, p.provider_payment_id, p.request_hash, p.state, p.direct_intent, p.idempotency_key`);
+  p.currency, p.provider, p.provider_payment_id, p.request_hash, p.state, p.idempotency_key,
+  to_jsonb(p)->'direct_intent' AS direct_intent`);
 const REFUND_COLUMNS =
   sql.raw(`r.id, r.payment_id, r.amount_minor::text AS amount_minor, r.currency, r.state, p.provider,
   p.provider_payment_id`);
@@ -70,8 +72,9 @@ const toPayment = (row: PaymentRow): PaymentRecord => ({
   providerPaymentId: row.provider_payment_id,
   requestHash: row.request_hash,
   state: row.state,
-  idempotencyKey: row.idempotency_key,
-  directIntent: row.direct_intent === null ? null : directIntent.parse(row.direct_intent),
+  ...(row.direct_intent === null
+    ? {}
+    : { idempotencyKey: row.idempotency_key, directIntent: directIntent.parse(row.direct_intent) }),
 });
 
 const toRefund = (row: RefundRow): RefundRecord => ({
@@ -189,11 +192,15 @@ export function createPostgresBillingStore(db: Database): DirectBillingStore<Dat
             if (existing !== undefined) return toPayment(existing);
             await validateNew(tx);
           }
+          const intent = draft.directIntent;
+          const intentColumn = intent === undefined ? sql`` : sql`, direct_intent`;
+          const intentValue =
+            intent === undefined ? sql`` : sql`, ${JSON.stringify(intent)}::jsonb`;
           await sql`INSERT INTO app.payment (id, payer_party_id, created_by_user_id, purpose, amount_minor, currency,
-                    provider, idempotency_key, request_hash, state, direct_intent)
+                    provider, idempotency_key, request_hash, state${intentColumn})
                   VALUES (${draft.id}::uuid, ${draft.payerPartyId}::uuid, ${draft.createdByUserId}::uuid,
                     ${draft.purpose}, ${draft.amountMinor.toString()}::bigint, ${draft.currency}, ${draft.provider},
-                    ${draft.idempotencyKey}, ${draft.requestHash}, 'pending', ${draft.directIntent === undefined ? null : JSON.stringify(draft.directIntent)}::jsonb)
+                    ${draft.idempotencyKey}, ${draft.requestHash}, 'pending'${intentValue})
                   ON CONFLICT ON CONSTRAINT billing_payment_idempotency DO NOTHING`.execute(tx);
           const { rows } = await byAttempt();
           return toPayment(rows[0]!);
