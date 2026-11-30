@@ -195,3 +195,14 @@ de pagamento, troca por depósito e RPCs fica fora do contrato.
 **GO técnico para o desenho, HOLD para E1.** O fundador precisa autorizar E1 e ratificar a regra de revisão da
 seção 2D. Os riscos residuais de integridade e concorrência têm provas de entrada no C1/C2; sem evidência, o
 respectivo checkpoint permanece em HOLD. P-11 e D2 seguem para o go-live. Este C0b encerra com documentação.
+
+## 7. Execução da E2
+
+C1 aprovado em `21d377f` (CI `46326103326`) e execução da E2 autorizada pelo fundador. A revisão vincula cada versão,
+mesmo quando o total é preservado. A confirmação e a consulta do pagamento usam a chave e o corpo aceito. A consulta
+reutiliza a rota de iniciação, com projeção do estado persistido e sem repetir a cobrança. Quando falta a referência
+do PSP, a conciliação consulta a chave original do pagamento Direct. Esse ramo preserva a recuperação vigente da Request.
+As rotas de API são exercitadas em banco descartável. A jornada e o consumo de notificações entram na E3.
+A abertura consulta a idempotência dos commands na transação do pagamento. Colisão com command já registrado
+recusa antes do PSP. Se outro command registrar a chave após a cobrança, a recusa do executor aciona a recuperação
+do Direct pela intenção verificada, sob a trava de pagamento do Billing.

@@ -49,6 +49,7 @@ export {
 // W20: rota REST de um command do próprio Titular (POST /v1/luxchange/deposits).
 export {
   createTitularCommandRoute,
+  createTitularRouteExecutor,
   createTitularSessionRoute,
   type TitularCommandRouteOptions,
   type TitularSessionRouteOptions,

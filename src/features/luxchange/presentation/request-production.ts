@@ -5,6 +5,7 @@ import {
   initiatePayment,
   processRefund,
   reconcilePayment,
+  type PaymentGateway,
 } from '@/features/billing';
 import {
   createProductionExecutor,
@@ -39,6 +40,19 @@ export function productionRequestFlow(
         ),
     initiatePayment: (request) => initiatePayment({ store, gateway, log }, request),
     findPayment: (paymentId) => store.findPayment(paymentId),
+    ...productionLuxchangeRecovery(db, log, source, gateway),
+    log,
+  };
+}
+
+export function productionLuxchangeRecovery(
+  db: Database,
+  log: LogPort,
+  source: EnvSource | undefined,
+  gateway: PaymentGateway | null,
+): Pick<RequestFlowDependencies, 'reconcile' | 'processRefund'> {
+  const store = createPostgresBillingStore(db);
+  return {
     reconcile: async (paymentId, correlationId) => {
       if (gateway === null) return null;
       const executor = createProductionExecutor({
@@ -56,6 +70,5 @@ export function productionRequestFlow(
     },
     processRefund: async (refundId) =>
       gateway === null ? null : processRefund({ store, gateway, log }, refundId),
-    log,
   };
 }

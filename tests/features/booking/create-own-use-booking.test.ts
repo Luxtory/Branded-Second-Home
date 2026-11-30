@@ -146,6 +146,7 @@ function harness(scenario: Scenario = {}) {
       actor,
       authorizationRef: 'holding:holding-1',
       operationId: 'op-1',
+      idempotencyKey: 'test-key',
       now: NOW,
       tx: {},
       locks: new LockSequence(),

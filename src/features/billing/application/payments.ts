@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { LogPort } from '@/features/platform';
+import { canonicalIntent, sameDirectIntent, type DirectIntent } from '../domain/direct-intent';
 import { advancePayment, type PaymentPurpose } from '../domain/payment';
 import {
   PaymentRejection,
@@ -25,6 +26,7 @@ export interface PaymentRequest {
   readonly amountMinor: bigint;
   readonly currency: 'BRL';
   readonly idempotencyKey: string;
+  readonly directIntent?: DirectIntent;
 }
 
 export interface PaymentDependencies<Tx> {
@@ -43,6 +45,9 @@ function paymentHash(request: PaymentRequest): string {
         request.payerPartyId,
         request.amountMinor.toString(),
         request.currency,
+        ...(request.directIntent === undefined
+          ? []
+          : [request.actorUserId, request.idempotencyKey, canonicalIntent(request.directIntent)]),
       ]),
     )
     .digest('hex');
@@ -52,15 +57,19 @@ const errorName = (error: unknown) => (error instanceof Error ? error.name : 'Un
 
 /**
  * Etapas 1–3 do TECH-080 (ADR-0035 §1): grava `payment(pending)` antes de qualquer chamada ao PSP e só então cobra, com
- * a chave de idempotência do provedor igual ao id local. Repetição com a mesma chave devolve o mesmo pagamento (e repete
- * a cobrança idempotente enquanto pendente). Sem resposta do PSP, o pagamento segue `pending`: webhook ou conciliação
+ * a chave de idempotência do provedor igual ao id local. Repetir uma tentativa Direct devolve a cobrança registrada. Sem resposta do PSP, o pagamento segue `pending`: webhook ou conciliação
  * resolvem. Nada aqui reserva capacidade (ADR-008): o vínculo é do command de domínio.
  */
 export async function initiatePayment<Tx>(
   deps: PaymentDependencies<Tx>,
   request: PaymentRequest,
+  validateNew?: (tx: Tx) => Promise<void>,
 ): Promise<PaymentRecord> {
-  if (deps.gateway === null) throw new PaymentsUnavailableError();
+  if (
+    deps.gateway === null ||
+    (request.directIntent !== undefined && deps.gateway.findChargeByKey === undefined)
+  )
+    throw new PaymentsUnavailableError();
   if (
     !IDEMPOTENCY_KEY.test(request.idempotencyKey) ||
     request.amountMinor < 1n ||
@@ -68,19 +77,30 @@ export async function initiatePayment<Tx>(
   )
     throw new PaymentRejection('ERR_VALIDATION');
   const requestHash = paymentHash(request);
-  const payment = await deps.store.openPayment({
-    id: (deps.newId ?? randomUUID)(),
-    payerPartyId: request.payerPartyId,
-    createdByUserId: request.actorUserId,
-    purpose: request.purpose,
-    amountMinor: request.amountMinor,
-    currency: request.currency,
-    provider: deps.gateway.provider,
-    idempotencyKey: request.idempotencyKey,
-    requestHash,
-  });
-  if (payment.requestHash !== requestHash) throw new PaymentRejection('ERR_IDEMPOTENCY_CONFLICT');
-  if (payment.state !== 'pending') return payment;
+  const id = (deps.newId ?? randomUUID)();
+  const payment = await deps.store.openPayment(
+    {
+      id,
+      payerPartyId: request.payerPartyId,
+      createdByUserId: request.actorUserId,
+      purpose: request.purpose,
+      amountMinor: request.amountMinor,
+      currency: request.currency,
+      provider: deps.gateway.provider,
+      idempotencyKey: request.idempotencyKey,
+      requestHash,
+      ...(request.directIntent === undefined ? {} : { directIntent: request.directIntent }),
+    },
+    validateNew,
+  );
+  if (
+    payment.requestHash !== requestHash ||
+    (request.directIntent !== undefined &&
+      !sameDirectIntent(payment.directIntent, request.directIntent))
+  )
+    throw new PaymentRejection('ERR_IDEMPOTENCY_CONFLICT');
+  if (payment.state !== 'pending' || (request.directIntent !== undefined && payment.id !== id))
+    return payment;
   return chargeAtProvider(deps, deps.gateway, payment);
 }
 
@@ -129,14 +149,20 @@ export async function applyCharge<Tx>(
   return updated;
 }
 
-/** Repete a cobrança idempotente (sem referência ainda) ou consulta o PSP, e aplica o status (conciliação). */
+/** Consulta o PSP pelo identificador conhecido; só o fluxo legado repete a criação na ausência da referência. */
 export async function refreshPayment<Tx>(
   deps: PaymentDependencies<Tx> & { readonly gateway: PaymentGateway },
   paymentId: string,
 ): Promise<PaymentRecord | null> {
   const payment = await deps.store.findPayment(paymentId);
   if (payment === null || payment.state !== 'pending') return payment;
-  if (payment.providerPaymentId === null) return chargeAtProvider(deps, deps.gateway, payment);
+  if (payment.provider !== deps.gateway.provider)
+    throw new ProviderReferenceMismatchError(paymentId);
+  if (payment.providerPaymentId === null) {
+    if (payment.directIntent == null) return chargeAtProvider(deps, deps.gateway, payment);
+    const charge = await deps.gateway.findChargeByKey?.(payment.id);
+    return charge == null ? payment : applyCharge(deps.store, payment.id, charge);
+  }
   return applyCharge(
     deps.store,
     payment.id,

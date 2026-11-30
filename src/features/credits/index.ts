@@ -3,6 +3,8 @@
 // fica em `./jobs`; a Carteira, em `./presentation`.
 export {
   consumeCredits,
+  consumeDirectCredits,
+  requireAvailableCredits,
   consumeHold,
   holdCredits,
   holdCreditsReleasing,
@@ -16,6 +18,7 @@ export {
 } from './application/credit-ledger';
 export type {
   CreditStore,
+  DirectCreditStore,
   OriginatedLot,
   RequestAcceptanceCreditStore,
   SnapshotRecorder,

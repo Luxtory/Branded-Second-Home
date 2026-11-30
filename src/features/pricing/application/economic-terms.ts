@@ -40,12 +40,13 @@ export interface EconomicTermsRequest {
     readonly dates: readonly string[];
   }[];
   /**
-   * Política comercial do mecanismo (TECH-032, PD-009): a versão apresentada e aceita pelo usuário. Sem versão vigente,
-   * ou com a aceita diferente da vigente no instante da resolução → `ERR_POLICY_MISSING`.
+   * Política comercial do mecanismo (TECH-032, PD-009). Se informada, a versão aceita precisa estar vigente.
+   * A prévia que ainda vai apresentar a versão pode resolver a vigente sem informar um ID. Falta ou divergência
+   * da política aceita → `ERR_POLICY_MISSING`.
    */
   readonly policy?: {
     readonly mechanism: PolicyMechanism;
-    readonly acceptedPolicyId: string;
+    readonly acceptedPolicyId?: string;
   };
 }
 
@@ -185,7 +186,7 @@ function pricedSpan(request: EconomicTermsRequest) {
  * parâmetros em ordem crescente, depois a do PRL; um único `resolvedAt` lido do banco depois de todas as travas; todas as
  * versões consultadas nesse instante. As travas seguem até o fim da transação: nenhuma publicação concorrente confirma
  * entre a resolução e o efeito. Noite sem PRL → `ERR_PRL_MISSING`; parâmetro exigido ausente → `ERR_PARAMETER_MISSING`;
- * política ausente ou diferente da aceita → `ERR_POLICY_MISSING` (W18; a trava da política vem antes das demais).
+ * política ausente ou diferente da aceitação informada → `ERR_POLICY_MISSING` (W18; a trava da política vem antes das demais).
  * Nada é presumido nem resolvido pela metade.
  */
 export async function resolveEconomicTerms<Tx>(
@@ -261,7 +262,11 @@ export async function resolveEconomicTerms<Tx>(
   let policy: EconomicTermsPolicy | null = null;
   if (request.policy !== undefined) {
     policy = await store.policyAt(tx, request.policy.mechanism, resolvedAt);
-    if (policy === null || policy.policyId !== request.policy.acceptedPolicyId)
+    if (
+      policy === null ||
+      (request.policy.acceptedPolicyId !== undefined &&
+        policy.policyId !== request.policy.acceptedPolicyId)
+    )
       throw new CommandRejection('ERR_POLICY_MISSING');
   }
   const parameters: Partial<Record<EconomicParameterKey, EconomicTermsParameter>> = {};

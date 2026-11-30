@@ -4,6 +4,7 @@ import type { DatabaseTransaction } from '@/features/platform';
 import type { UsableLot } from '../domain/credit';
 import type {
   CreditStore,
+  DirectCreditStore,
   LockedLot,
   OpenEntry,
   OriginatedLot,
@@ -38,7 +39,8 @@ const toOpen = (row: OpenRow): OpenEntry => ({
  * das travas (READ COMMITTED relê a versão confirmada). Validade sempre pelo relógio do banco.
  */
 export function createPostgresCreditStore(): CreditStore<DatabaseTransaction> &
-  RequestAcceptanceCreditStore<DatabaseTransaction> {
+  RequestAcceptanceCreditStore<DatabaseTransaction> &
+  DirectCreditStore<DatabaseTransaction> {
   /** Trava os lotes que `filter` seleciona, em ordem FEFO; devolve os ids travados. */
   async function lockLots(tx: DatabaseTransaction, filter: ReturnType<typeof sql>) {
     const { rows } = await sql<{ id: string; expires_at: string; originated_at: string }>`
@@ -69,25 +71,38 @@ export function createPostgresCreditStore(): CreditStore<DatabaseTransaction> &
     return rows.filter((row) => !/^0(\.0*)?$/.test(row.remaining));
   }
 
-  return {
-    async lockUsableLots(tx, partyId) {
-      const { rows } = await sql<{
-        id: string;
-        available: string;
-        expires_at: string;
-        originated_at: string;
-      }>`SELECT id, available::text AS available, ${iso('expires_at')} AS expires_at,
+  async function availableLots(tx: DatabaseTransaction, partyId: string, lock: boolean) {
+    const { rows } = await sql<{
+      id: string;
+      available: string;
+      expires_at: string;
+      originated_at: string;
+    }>`SELECT id, available::text AS available, ${iso('expires_at')} AS expires_at,
                 ${iso('originated_at')} AS originated_at
            FROM app.credit_lot
           WHERE party_id = ${partyId}::uuid AND available > 0 AND expires_at > clock_timestamp()
           ORDER BY expires_at, originated_at, id
-            FOR UPDATE`.execute(tx);
-      return rows.map((row): UsableLot => ({
-        id: row.id,
-        available: row.available,
-        expiresAt: row.expires_at,
-        originatedAt: row.originated_at,
-      }));
+            ${lock ? sql`FOR UPDATE` : sql``}`.execute(tx);
+    return rows.map((row): UsableLot => ({
+      id: row.id,
+      available: row.available,
+      expiresAt: row.expires_at,
+      originatedAt: row.originated_at,
+    }));
+  }
+
+  return {
+    lockUsableLots: (tx, partyId) => availableLots(tx, partyId, true),
+    availableLots: (tx, partyId) => availableLots(tx, partyId, false),
+
+    async lockDirectLots(tx, operationId, partyId, holdOperationIds) {
+      await sql`SELECT app.lock_direct_lots(${operationId}::uuid)`.execute(tx);
+      const available = await availableLots(tx, partyId, false);
+      const holds = await openEntries(
+        tx,
+        sql`e.operation_id = ANY (${[...holdOperationIds]}::uuid[]) AND e.movement = 'hold'`,
+      );
+      return { available, holds: holds.map(toOpen) };
     },
 
     async lockOpenEntries(tx, operationId, movement) {

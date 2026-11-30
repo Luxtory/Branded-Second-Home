@@ -2,9 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import {
   CapabilityNotActivatedError,
+  CLOSED_CAPABILITIES,
+  CommandRejection,
+  PRIVILEGE_REFUSALS,
   refusedPrivilege,
   type Database,
   type DatabaseTransaction,
+  type RejectionCode,
 } from '@/features/platform';
 import {
   advancePayment,
@@ -13,9 +17,10 @@ import {
   type PaymentState,
   type RefundState,
 } from '../domain/payment';
+import { directIntent } from '../domain/direct-intent';
 import type { SettlementKind } from '../domain/settlement';
 import type {
-  BillingStore,
+  DirectBillingStore,
   GatewayEvent,
   LockedPayment,
   PaymentRecord,
@@ -33,6 +38,8 @@ interface PaymentRow {
   readonly provider_payment_id: string | null;
   readonly request_hash: string;
   readonly state: PaymentState;
+  readonly direct_intent: unknown;
+  readonly idempotency_key: string;
 }
 
 interface RefundRow {
@@ -47,7 +54,7 @@ interface RefundRow {
 
 const PAYMENT_COLUMNS =
   sql.raw(`p.id, p.payer_party_id, p.created_by_user_id, p.purpose, p.amount_minor::text AS amount_minor,
-  p.currency, p.provider, p.provider_payment_id, p.request_hash, p.state`);
+  p.currency, p.provider, p.provider_payment_id, p.request_hash, p.state, p.direct_intent, p.idempotency_key`);
 const REFUND_COLUMNS =
   sql.raw(`r.id, r.payment_id, r.amount_minor::text AS amount_minor, r.currency, r.state, p.provider,
   p.provider_payment_id`);
@@ -63,6 +70,8 @@ const toPayment = (row: PaymentRow): PaymentRecord => ({
   providerPaymentId: row.provider_payment_id,
   requestHash: row.request_hash,
   state: row.state,
+  idempotencyKey: row.idempotency_key,
+  directIntent: row.direct_intent === null ? null : directIntent.parse(row.direct_intent),
 });
 
 const toRefund = (row: RefundRow): RefundRecord => ({
@@ -89,7 +98,7 @@ class DuplicateEvent extends Error {}
  * Billing no PostgreSQL (ADR-0035). Toda transição de pagamento ou estorno trava a linha (`FOR UPDATE`) antes de decidir;
  * o banco repete as regras nos gatilhos. Instantes sempre do relógio do banco.
  */
-export function createPostgresBillingStore(db: Database): BillingStore<DatabaseTransaction> {
+export function createPostgresBillingStore(db: Database): DirectBillingStore<DatabaseTransaction> {
   async function own<T>(work: (tx: DatabaseTransaction) => Promise<T>): Promise<T> {
     try {
       return await db.transaction().execute(work);
@@ -166,22 +175,75 @@ export function createPostgresBillingStore(db: Database): BillingStore<DatabaseT
   }
 
   return {
-    async openPayment(draft) {
-      return own(async (tx) => {
-        await sql`INSERT INTO app.payment (id, payer_party_id, created_by_user_id, purpose, amount_minor, currency,
-                    provider, idempotency_key, request_hash, state)
-                  VALUES (${draft.id}::uuid, ${draft.payerPartyId}::uuid, ${draft.createdByUserId}::uuid,
-                    ${draft.purpose}, ${draft.amountMinor.toString()}::bigint, ${draft.currency}, ${draft.provider},
-                    ${draft.idempotencyKey}, ${draft.requestHash}, 'pending')
-                  ON CONFLICT ON CONSTRAINT billing_payment_idempotency DO NOTHING`.execute(tx);
-        const { rows } = await sql<PaymentRow>`SELECT ${PAYMENT_COLUMNS} FROM app.payment p
+    async openPayment(draft, validateNew) {
+      try {
+        return await own(async (tx) => {
+          const byAttempt = () =>
+            sql<PaymentRow>`SELECT ${PAYMENT_COLUMNS} FROM app.payment p
           WHERE p.created_by_user_id = ${draft.createdByUserId}::uuid
             AND p.idempotency_key = ${draft.idempotencyKey}`.execute(tx);
-        return toPayment(rows[0]!);
-      });
+          if (validateNew !== undefined) {
+            const {
+              rows: [existing],
+            } = await byAttempt();
+            if (existing !== undefined) return toPayment(existing);
+            await validateNew(tx);
+          }
+          await sql`INSERT INTO app.payment (id, payer_party_id, created_by_user_id, purpose, amount_minor, currency,
+                    provider, idempotency_key, request_hash, state, direct_intent)
+                  VALUES (${draft.id}::uuid, ${draft.payerPartyId}::uuid, ${draft.createdByUserId}::uuid,
+                    ${draft.purpose}, ${draft.amountMinor.toString()}::bigint, ${draft.currency}, ${draft.provider},
+                    ${draft.idempotencyKey}, ${draft.requestHash}, 'pending', ${draft.directIntent === undefined ? null : JSON.stringify(draft.directIntent)}::jsonb)
+                  ON CONFLICT ON CONSTRAINT billing_payment_idempotency DO NOTHING`.execute(tx);
+          const { rows } = await byAttempt();
+          return toPayment(rows[0]!);
+        });
+      } catch (error) {
+        if (draft.directIntent !== undefined) {
+          const privilege = refusedPrivilege(error);
+          const capability = privilege === null ? undefined : CLOSED_CAPABILITIES.get(privilege);
+          if (capability !== undefined) throw new CapabilityNotActivatedError(capability);
+          const rejection = privilege === null ? undefined : PRIVILEGE_REFUSALS.get(privilege);
+          if (rejection !== undefined) throw new CommandRejection(rejection);
+        }
+        throw error;
+      }
     },
 
     findPayment: (id) => paymentById(db, id, false),
+
+    async findDirectAttempt(userId, idempotencyKey) {
+      const { rows } = await sql<
+        PaymentRow & {
+          booking_id: string | null;
+          refund_state: RefundState | null;
+          rejected_code: RejectionCode | null;
+        }
+      >`
+        SELECT ${PAYMENT_COLUMNS}, b.id AS booking_id,
+          CASE WHEN o.id IS NOT NULL THEN i.response->>'code' END AS rejected_code,
+          (SELECT r.state FROM app.refund r WHERE r.payment_id = p.id
+            ORDER BY CASE r.state WHEN 'succeeded' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, r.id LIMIT 1) AS refund_state
+        FROM app.payment p
+        LEFT JOIN app.fee_charge f ON f.payment_id = p.id AND p.direct_intent IS NOT NULL
+        LEFT JOIN app.booking b ON b.opened_by_operation = f.operation_id AND b.channel = 'luxchange_direct'
+        LEFT JOIN app.idempotency_record i ON i.scope = 'user:' || p.created_by_user_id::text
+          AND i.idempotency_key = p.idempotency_key AND i.command = 'create_direct' AND i.outcome = 'rejected'
+        LEFT JOIN app.operation o ON o.id = i.operation_id AND o.acting_party_id = p.payer_party_id
+          AND o.second_home_id = (p.direct_intent->>'second_home_id')::uuid AND o.state = 'failed'
+        WHERE p.created_by_user_id = ${userId}::uuid AND p.idempotency_key = ${idempotencyKey}`.execute(
+        db,
+      );
+      const row = rows[0];
+      return row === undefined
+        ? null
+        : {
+            payment: toPayment(row),
+            bookingId: row.booking_id,
+            refundState: row.refund_state,
+            rejectedCode: row.rejected_code,
+          };
+    },
 
     async updatePayment(id, decide) {
       return own(async (tx) => {

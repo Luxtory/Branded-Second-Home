@@ -23,6 +23,8 @@ export { isNonPersonalReference } from './domain/personal-data';
 export {
   CapabilityNotActivatedError,
   CommandRejection,
+  CLOSED_CAPABILITIES,
+  PRIVILEGE_REFUSALS,
   ERROR_CODES,
   type ErrorCode,
   type RejectionCode,
@@ -34,7 +36,7 @@ export {
   type LockKey,
   type OrderedLockClass,
 } from './domain/lock-order';
-export type { Actor, UserRole } from './application/commands/actor';
+export { idempotencyScope, type Actor, type UserRole } from './application/commands/actor';
 export type {
   AuditRecord,
   AuthorizationDecision,
@@ -53,6 +55,7 @@ export {
 } from './application/commands/registry';
 export {
   createCommandExecutor,
+  IDEMPOTENCY_KEY,
   MembershipCheckError,
   type CommandContext,
   type CommandExecutor,

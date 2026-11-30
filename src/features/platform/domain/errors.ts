@@ -45,12 +45,14 @@ export const PLATFORM_ERROR_CODES = [
  * depósito (W20, ADR-0036 §8; spec luxchange §5.3); `ERR_REQUEST_TERMS_CHANGED` — algum termo revisado da Request
  * (Créditos por noite, `N`, `P`, `G`, Taxa de intermediação, prazo, validade) difere do recalculado no instante
  * transacional do envio (W21, ADR-0037 §3; spec luxchange §13.4).
+ * `ERR_DIRECT_TERMS_CHANGED` — divergência de versão econômica ou valor no Direct (plano W23 §2D).
  */
 export const PRODUCT_ERROR_CODES = [
   'ERR_CANCELLATION_TERMS_CHANGED',
   'ERR_GUEST_RULES_CHANGED',
   'ERR_DEPOSIT_TERMS_CHANGED',
   'ERR_REQUEST_TERMS_CHANGED',
+  'ERR_DIRECT_TERMS_CHANGED',
 ] as const;
 
 export const ERROR_CODES = [
@@ -138,6 +140,9 @@ const CONSTRAINT_NAMES: ReadonlyMap<string, RejectionCode> = new Map([
   ['luxchange_request_accept_deadline', 'ERR_STATE_TRANSITION'],
   ['luxchange_request_accept_ineligible', 'ERR_CAPACITY_UNAVAILABLE'],
   ['luxchange_request_cession_holding', 'ERR_CAPACITY_UNAVAILABLE'],
+  ['luxchange_direct_revision', 'ERR_DIRECT_TERMS_CHANGED'],
+  ['luxchange_direct_future', 'ERR_CAPACITY_UNAVAILABLE'],
+  ['billing_payment_direct_binding', 'ERR_PAYMENT_FAILED'],
   ['credit_hold_request', 'ERR_CREDIT_HOLD_INVALID'],
 ]);
 

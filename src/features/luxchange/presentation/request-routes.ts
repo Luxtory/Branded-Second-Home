@@ -38,7 +38,7 @@ import {
   productionRequestQuota,
   withSendQuota,
   type RequestQuota,
-  type RequestQuotaDecision,
+  quotaRefusal,
 } from './request-quota';
 
 /** Corpo efetivo até 64 KiB: 366 noites e as unidades do complemento cabem com folga (STRIDE T-2008). */
@@ -80,20 +80,6 @@ const resolved = (deps: RequestRouteDependencies) => ({
   afterResponse: deps.afterResponse ?? ((task: () => Promise<void>) => after(task)),
   quota: deps.quota ?? productionRequestQuota(),
 });
-
-/** Desfecho do limitador → resposta (`null` = segue): 429 com `retry-after`, 409 sem limites, 503 sem resposta segura. */
-export function quotaRefusal(
-  decision: RequestQuotaDecision,
-  correlationId: string,
-): Response | null {
-  if (decision.status === 'allowed') return null;
-  if (decision.status === 'parameter_missing')
-    return errorResponse('ERR_PARAMETER_MISSING', correlationId);
-  if (decision.status === 'unavailable') return errorResponse('ERR_UNAVAILABLE', correlationId);
-  const limited = errorResponse('ERR_RATE_LIMITED', correlationId);
-  limited.headers.set('retry-after', String(decision.retryAfterSeconds));
-  return limited;
-}
 
 const json = (body: unknown, status: number) =>
   Response.json(body, { status, headers: { 'cache-control': 'no-store' } });

@@ -1,3 +1,5 @@
+import type { RejectionCode } from '@/features/platform';
+import type { DirectIntent } from '../domain/direct-intent';
 import type { PaymentPurpose, PaymentState, RefundState } from '../domain/payment';
 import type { SettlementKind, SettlementTotal } from '../domain/settlement';
 
@@ -15,6 +17,8 @@ export interface PaymentGateway {
     readonly currency: string;
   }): Promise<GatewayCharge>;
   getCharge(providerPaymentId: string): Promise<GatewayCharge>;
+  /** Consulta sem criar uma cobrança, para recuperar Direct com resposta inicial perdida. */
+  findChargeByKey?(idempotencyKey: string): Promise<GatewayCharge | null>;
   /** Estorno ou void, conforme o estado do pagamento no provedor; idempotente pela chave. */
   refund(input: {
     readonly idempotencyKey: string;
@@ -63,6 +67,8 @@ export interface PaymentRecord {
   readonly provider: string;
   readonly providerPaymentId: string | null;
   readonly requestHash: string;
+  readonly idempotencyKey?: string;
+  readonly directIntent?: DirectIntent | null;
   readonly state: PaymentState;
 }
 
@@ -104,6 +110,7 @@ export interface PaymentDraft {
   readonly provider: string;
   readonly idempotencyKey: string;
   readonly requestHash: string;
+  readonly directIntent?: DirectIntent;
 }
 
 export interface ReconciliationSummary {
@@ -115,8 +122,11 @@ export interface ReconciliationSummary {
 
 /** Persistência do billing. Métodos com `tx` rodam na transação do command; os demais abrem a própria. */
 export interface BillingStore<Tx> {
-  /** Insere ou devolve o pagamento da mesma chave do mesmo usuário (ADR-006). */
-  openPayment(draft: PaymentDraft): Promise<PaymentRecord>;
+  /**
+   * Insere ou devolve o pagamento da mesma chave do mesmo usuário (ADR-006). Quando fornecida, a validação de
+   * abertura roda na transação do INSERT antes da primeira cobrança.
+   */
+  openPayment(draft: PaymentDraft, validateNew?: (tx: Tx) => Promise<void>): Promise<PaymentRecord>;
   findPayment(id: string): Promise<PaymentRecord | null>;
   /**
    * Transição monotônica numa transação própria: trava a linha, `decide` escolhe a mudança; `null` = nada a fazer.
@@ -181,6 +191,17 @@ export interface BillingStore<Tx> {
   pendingRefunds(): Promise<readonly string[]>;
   settlementTotals(): Promise<readonly SettlementTotal[]>;
   reconciliationSummary(graceSeconds: number | null): Promise<ReconciliationSummary>;
+}
+
+export interface DirectPaymentAttempt {
+  readonly payment: PaymentRecord;
+  readonly bookingId: string | null;
+  readonly refundState: RefundState | null;
+  readonly rejectedCode: RejectionCode | null;
+}
+
+export interface DirectBillingStore<Tx> extends BillingStore<Tx> {
+  findDirectAttempt(userId: string, idempotencyKey: string): Promise<DirectPaymentAttempt | null>;
 }
 
 export interface PaymentUpdate {

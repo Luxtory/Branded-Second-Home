@@ -99,20 +99,13 @@ export function createTitularCommandRoute<I, R extends JsonValue>(
         ...(options.includePartyId === true ? { party_id: partyId } : {}),
       };
       const details = { input, partyId, userId: session.userId, log, correlationId };
-      const guard = createAuthorizationGuard({
+      const executor = createTitularRouteExecutor({
         session,
-        staff: createPostgresStaffDirectory(database),
-        grants: createPostgresGrantDirectory(database),
-        delegations: createPostgresDelegationDirectory(database),
+        database,
         holdings: options.holdings(database),
         clock,
-      });
-      const executor = createProductionExecutor({
-        guard,
         log,
         source: options.source,
-        database: database(),
-        membership: postgresMembershipGate,
       });
       let outcome: CommandOutcome<R>;
       try {
@@ -148,6 +141,39 @@ export function createTitularCommandRoute<I, R extends JsonValue>(
       return errorResponse('ERR_UNAVAILABLE', correlationId);
     }
   };
+}
+
+/** The canonical executor for a Titular session already verified by the HTTP boundary. */
+export function createTitularRouteExecutor({
+  session,
+  database,
+  holdings,
+  clock,
+  log,
+  source,
+}: {
+  readonly session: VerifiedSession;
+  readonly database: () => Database;
+  readonly holdings: HoldingDirectory;
+  readonly clock: Clock;
+  readonly log: LogPort;
+  readonly source?: EnvSource | undefined;
+}) {
+  const guard = createAuthorizationGuard({
+    session,
+    staff: createPostgresStaffDirectory(database),
+    grants: createPostgresGrantDirectory(database),
+    delegations: createPostgresDelegationDirectory(database),
+    holdings,
+    clock,
+  });
+  return createProductionExecutor({
+    guard,
+    log,
+    source,
+    database: database(),
+    membership: postgresMembershipGate,
+  });
 }
 
 export interface TitularSessionRouteOptions {

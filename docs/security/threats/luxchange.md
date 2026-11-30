@@ -151,3 +151,19 @@ resultado interno e só são encaminhados ao PSP após um commit novo. A concili
 **Residual risks (W22):** a reserva `luxchange_request` não tem cancelamento, no-show nem exceção (o cancelamento depende
 da P-11, com wave de implementação ainda não definida; decisão do fundador antes da ativação); estornos das concorrentes dependem do PSP (P-2) e da conciliação; ativação
 real continua dependente de D2, PSP validado, parâmetros, política e autorização do fundador.
+
+## W23/E2 — Luxchange Direct
+
+Escopo: prévia, pagamento e retomada da tentativa, `create_direct`, fechamento causal de Requests e recuperação no
+Billing. Rastreabilidade em REQ-065, TECH-053/054/080–083 e plano W23 §§2–4.
+
+| STRIDE | Ameaça | Controle |
+| --- | --- | --- |
+| S / E / I | Consultar, reaproveitar ou estornar pagamento de outro ator, party, estadia ou mecanismo | Sessão verificada e mesma origem. Delegação e holding vigentes antes da consulta. A chave é buscada por usuário. A tentativa confere party, finalidade, revisão completa, período, montante e moeda antes de projetar resultado ou conciliar. O executor e a migration 75 conferem vínculo, representação e Membership. A resposta exclui IDs de Requests e estornos concorrentes. |
+| T / R | Alterar versão sem alterar totais, confirmar sem pagamento, perder prova da revisão | Revisão resolvida no servidor, igualdade de todas as versões antes da cobrança e sob travas na confirmação. Intenção imutável, snapshot, auditoria e completude no commit. |
+| T | Aprovação atrasada, webhook duplicado, confirmação simultânea a estorno ou consumo de Créditos em concorrência | Inbox e estados financeiros existentes. Conciliação consulta pela chave PSP original quando a referência falta. A classe 8 serializa vínculo e obrigação de estorno. A classe 7 usa FEFO e consome antes de liberar Garantias das Requests encerradas. |
+| D | Provocar tempestade de prévias ou cobranças, ou introduzir Request durante a confirmação | Corpo limitado, faixa técnica do PRL, limites de leitura e pagamento existentes. Descoberta de Requests na classe 1, revarredura após classe 5 e retry limitado no executor. |
+
+A primeira chamada ao PSP ocorre após persistir o pagamento. Se o processo parar antes dessa chamada ou o PSP não tiver
+registro da cobrança, o job mantém a tentativa pendente e usa consulta financeira pela chave, sem iniciar nova cobrança.
+A integração do futuro PSP precisa oferecer consulta por chave e documentar quando a ausência de cobrança é conclusiva.

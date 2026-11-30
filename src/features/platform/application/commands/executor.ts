@@ -37,6 +37,7 @@ export interface CommandContext<I, Tx> {
   /** Exact authority returned by the server guard, never by command input (ADR-0021). */
   readonly authorizationRef: string;
   readonly operationId: string;
+  readonly idempotencyKey: string;
   /** Instante da tentativa, do `Clock` injetado (TECH-110). */
   readonly now: Date;
   readonly tx: Tx;
@@ -271,6 +272,7 @@ async function runOnce<I, R extends JsonValue, Tx>(
     actor: draft.actor,
     authorizationRef: draft.authorizationRef,
     operationId: draft.id,
+    idempotencyKey: draft.idempotencyKey,
     now: draft.at,
     tx,
     locks,
