@@ -9,7 +9,6 @@ import {
   ageLot,
   creditsHarness,
   lotRow,
-  monthsAgo,
   originate,
   reactivate,
   secondTitular,
@@ -23,10 +22,12 @@ import { eventValidator } from '../../support/asyncapi';
 import { publishMultiplier } from './luxchange-support';
 import { requestApp } from './request-app-support';
 import {
+  TEST_DEADLINE_HOURS,
   ageRequest,
   newRequester,
   payFee,
   pricedNights,
+  publishDeadline,
   publishNights,
   requestFixture,
   requestRow,
@@ -319,11 +320,25 @@ describe('W21 E2 — envio da Request pela aplicação (ADR-0037 §3–§4)', ()
         ),
       ),
     ).toMatchObject({ status: 'rejected', code: 'ERR_CREDITS_INSUFFICIENT' });
-    await ageLot(c.h, lot, new Date(monthsAgo(TEST_VALIDITY_MONTHS).getTime() + 10 * 3_600_000));
-    expect(await app.send(r, input)).toMatchObject({
-      status: 'rejected',
-      code: 'ERR_CREDIT_HOLD_INVALID',
-    });
+    // A four-day target leaves room for the calendar-month clamp, even at the end of February.
+    await publishDeadline(c, '120');
+    try {
+      const {
+        rows: [fixture],
+      } = await pool().query<{ originated_at: Date }>(
+        `SELECT ((clock_timestamp() AT TIME ZONE 'UTC' + interval '4 days')
+                  - make_interval(months => $1)) AT TIME ZONE 'UTC' AS originated_at`,
+        [TEST_VALIDITY_MONTHS],
+      );
+      await ageLot(c.h, lot, fixture!.originated_at);
+      const shortCoverage = await app.quote(r, request);
+      expect(await app.send(r, app.sendInput(request, shortCoverage, paymentId))).toMatchObject({
+        status: 'rejected',
+        code: 'ERR_CREDIT_HOLD_INVALID',
+      });
+    } finally {
+      await publishDeadline(c, TEST_DEADLINE_HOURS);
+    }
   });
 
   it('[ADR-0037 §10] chave fechada impede compromisso novo: K7, K5, K4 e, com complemento, K6 — nada é gravado', async () => {
