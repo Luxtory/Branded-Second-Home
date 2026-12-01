@@ -329,14 +329,15 @@ export async function TitularBookingDetailPage(props: {
     : null;
   if (booking === 'unavailable') return <AuthUnavailable />;
   if (booking === null) notFound();
-  const preview = previewOf(booking, now);
+  const ownUse = booking.channel === 'own_use';
+  const preview = ownUse ? previewOf(booking, now) : null;
   const lead = [
     lifecycleLabels.display[booking.display],
     periodRange(booking.checkinDate, booking.checkoutDate),
     nightsText(nightsOf(booking)),
   ].join(' · ');
   const deadline =
-    preview.timelyUntil === null
+    preview?.timelyUntil == null
       ? null
       : instantIn(dateFromMicros(preview.timelyUntil), booking.timezone);
   return (
@@ -346,11 +347,13 @@ export async function TitularBookingDetailPage(props: {
         lead={lead}
         context={{ href: ownUsePaths.bookings, label: bookingsMessages.title }}
       />
-      {props.notice}
-      {param(props.searchParams, 'cancelada') === '1' && booking.state === 'cancelled' ? (
+      {ownUse ? props.notice : null}
+      {ownUse && param(props.searchParams, 'cancelada') === '1' && booking.state === 'cancelled' ? (
         <CancelledNotice booking={booking} />
       ) : null}
-      {param(props.searchParams, 'aviso') === 'nada-cancelado' && booking.state !== 'cancelled' ? (
+      {ownUse &&
+      param(props.searchParams, 'aviso') === 'nada-cancelado' &&
+      booking.state !== 'cancelled' ? (
         <Message
           kind="warning"
           title={detailText.changedTitle}
@@ -358,33 +361,34 @@ export async function TitularBookingDetailPage(props: {
           live="status"
         />
       ) : null}
-      {preview.kind === 'suspended' && deadline !== null ? (
+      {preview?.kind === 'suspended' && deadline !== null ? (
         <Message
           kind="info"
           title={detailText.suspendedTitle}
           body={detailText.suspendedBody(deadline)}
         />
       ) : null}
-      <ExceptionNotice booking={booking} preview={preview} />
+      {preview === null ? null : <ExceptionNotice booking={booking} preview={preview} />}
       <Section id="estadia" title={detailText.stay}>
         <div className="lx-booking__rights">
           <Facts
             rows={[
+              ...(ownUse ? [] : ([[detailText.type, typeOf(booking)]] as const)),
               [detailText.checkin, detailText.checkinValue(shortDate(booking.checkinDate))],
               [detailText.checkout, detailText.checkoutValue(shortDate(booking.checkoutDate))],
               [
                 detailText.nights,
                 detailText.nightsValue(
                   nightsOf(booking),
-                  booking.modality === 'owner' ? [] : bucketParts(booking.nights),
+                  ownUse && booking.modality === 'co_owner' ? bucketParts(booking.nights) : [],
                 ),
               ],
             ]}
           />
         </div>
       </Section>
-      <CancellationSection booking={booking} preview={preview} />
-      {booking.display === 'confirmed' || booking.display === 'in_use' ? (
+      {preview === null ? null : <CancellationSection booking={booking} preview={preview} />}
+      {ownUse && (booking.display === 'confirmed' || booking.display === 'in_use') ? (
         <Section id="convidados" title={guestText.detailTitle}>
           <p className="lx-body">{guestText.detailBody}</p>
           <p className="lx-body">
@@ -398,10 +402,10 @@ export async function TitularBookingDetailPage(props: {
         <Disclosure summary={detailText.more}>
           <Facts
             rows={[
-              [detailText.type, typeOf(booking)],
-              ...(booking.modality === 'owner'
-                ? []
-                : ([[detailText.stake, detailText.stakeValue]] as const)),
+              ...(ownUse ? ([[detailText.type, typeOf(booking)]] as const) : []),
+              ...(ownUse && booking.modality === 'co_owner'
+                ? ([[detailText.stake, detailText.stakeValue]] as const)
+                : []),
               [
                 detailText.confirmedAt,
                 `${shortInstantIn(booking.confirmedAt, booking.timezone)} ${lifecycleLabels.local}`,

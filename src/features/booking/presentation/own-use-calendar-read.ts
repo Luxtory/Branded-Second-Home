@@ -132,6 +132,7 @@ async function userFacts(tx: DatabaseTransaction, secondHomeId: string, stakeId:
         'state',
       ])
       .where('second_home_id', '=', secondHomeId)
+      .where('channel', '=', 'own_use')
       .orderBy('checkin_date')
       .execute(),
     stakeId === null

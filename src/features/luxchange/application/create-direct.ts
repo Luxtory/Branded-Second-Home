@@ -21,6 +21,7 @@ import {
   type DirectAttemptInput,
   type DirectQuoteDependencies,
 } from './direct-quote';
+import { DIRECT_CONFIRMED } from './direct-events';
 import { requestClosedEvent } from './request-events';
 import type { RequestStore } from './request-ports';
 
@@ -31,7 +32,7 @@ export type CreateDirectResult = {
   readonly refund_ids: readonly string[];
 };
 
-export const DIRECT_CONFIRMED = 'luxchange.direct_confirmed';
+export { DIRECT_CONFIRMED } from './direct-events';
 
 export interface DirectCommandDependencies<Tx> extends DirectQuoteDependencies<Tx> {
   readonly store: DirectQuoteDependencies<Tx>['store'] &

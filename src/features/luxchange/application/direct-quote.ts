@@ -16,6 +16,7 @@ import type { DirectInventoryNight } from '@/features/inventory';
 import {
   creditsForPrl,
   MoneyRangeError,
+  MAX_AMOUNT_MINOR,
   MAX_PRL_NIGHTS,
   resolveEconomicTerms,
   type EconomicTermsStore,
@@ -121,6 +122,8 @@ export async function resolveDirectReview<Tx>(
       policy: { mechanism: 'luxchange_direct' },
     });
     const fee = quoteLuxchangeFee(terms);
+    // Billing stores the PRL total alongside the Fee. Both must fit before payment can start.
+    if (fee.prlTotalMinor > MAX_AMOUNT_MINOR) throw new CommandRejection('ERR_PARAMETER_MISSING');
     const multiplier = terms.parameters.credit_multiplier!;
     const quantity = creditsForPrl(fee.prlTotalMinor, fee.currency, multiplier.value);
     const amount = fee.amountMinor.toString();

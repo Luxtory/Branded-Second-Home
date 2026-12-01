@@ -51,7 +51,7 @@ export type DirectAttempt = {
     }
 );
 
-function project({
+export function projectDirectAttempt({
   payment,
   bookingId,
   refundState,
@@ -94,7 +94,7 @@ export function createDirectFlow(deps: DirectFlowDependencies) {
       limit?: () => Promise<void>,
     ): Promise<DirectAttempt> {
       const stored = await validateAttempt(userId, key, input);
-      if (stored !== null) return project(stored);
+      if (stored !== null) return projectDirectAttempt(stored);
       await limit?.();
       const review = input.review;
       try {
@@ -114,11 +114,11 @@ export function createDirectFlow(deps: DirectFlowDependencies) {
         if (!(error instanceof CommandRejection)) throw error;
         const winner = await existing(userId, key, input);
         if (winner === null) throw error;
-        return project(winner);
+        return projectDirectAttempt(winner);
       }
       const fresh = await existing(userId, key, input);
       if (fresh === null) throw new Error('Direct payment is missing after initiation');
-      return project(fresh);
+      return projectDirectAttempt(fresh);
     },
 
     async confirm(
@@ -129,7 +129,7 @@ export function createDirectFlow(deps: DirectFlowDependencies) {
     ): Promise<DirectAttempt> {
       const stored = await validateAttempt(userId, key, input);
       if (stored === null) throw new CommandRejection('ERR_NOT_FOUND');
-      const attempt = project(stored);
+      const attempt = projectDirectAttempt(stored);
       if (attempt.state !== 'awaiting_confirmation') return attempt;
 
       const outcome = await deps.confirm(
@@ -171,7 +171,7 @@ export function createDirectFlow(deps: DirectFlowDependencies) {
       if (outcome.operationId === null) throw new PaymentRejection(outcome.code);
       const fresh = await existing(userId, key, input);
       if (fresh === null) throw new Error('Direct payment is missing after confirmation');
-      return project(fresh);
+      return projectDirectAttempt(fresh);
     },
   };
 }

@@ -25,14 +25,16 @@ export const ownUseMessages = {
   },
 } as const;
 
-/** Rótulos de canal e estado persistidos (spec booking §7): só o que a W12 produz; cada canal futuro, na sua wave. */
+/** Rótulos dos canais e estados mostrados nas reservas do Titular (spec booking §7). */
 export const bookingLabels = {
   channel: (channel: string, role: Role): string | null =>
-    channel === 'own_use'
-      ? role === 'owner'
-        ? 'Uso próprio'
-        : 'Uso próprio · Direito de Uso'
-      : null,
+    channel === 'luxchange_direct'
+      ? 'Luxchange Direct'
+      : channel === 'own_use'
+        ? role === 'owner'
+          ? 'Uso próprio'
+          : 'Uso próprio · Direito de Uso'
+        : null,
   /** Situação gravada no vocabulário da REQ-096 (W13 E4b): o calendário e a lista nunca deduzem do relógio. */
   state: (state: string): string | null =>
     ({
@@ -217,7 +219,7 @@ export const calendarMessages = {
 export const bookingsMessages = {
   metadataTitle: 'Reservas',
   title: 'Reservas',
-  lead: 'Reservas das Ações e Second Homes que você representa.',
+  lead: 'Reservas das Ações e Second Homes que você representa. Veja também as reservas Luxchange Direct das pessoas e empresas que representa.',
   empty: 'Ainda não há reservas.',
   backToArea: 'Área do Titular',
   type: 'Tipo',

@@ -167,3 +167,14 @@ Billing. Rastreabilidade em REQ-065, TECH-053/054/080–083 e plano W23 §§2–
 A primeira chamada ao PSP ocorre após persistir o pagamento. Se o processo parar antes dessa chamada ou o PSP não tiver
 registro da cobrança, o job mantém a tentativa pendente e usa consulta financeira pela chave, sem iniciar nova cobrança.
 A integração do futuro PSP precisa oferecer consulta por chave e documentar quando a ausência de cobrança é conclusiva.
+
+### W23/E3 — leitura, retomada e notificação Direct
+
+- A leitura sob RLS comprova a party representada antes de consultar dados de Inventário ou de uma tentativa
+  no mesmo instantâneo. A consulta da tentativa exige também o ator original, a chave, a Second Home e o
+  período. A intenção e os valores exibidos na retomada vêm do pagamento persistido.
+- A navegação conserva a chave antes do POST. Se ainda não há pagamento, a retomada da revisão exige a
+  chave derivada do nonce da revisão, do usuário e do período na party. Consultar a situação é uma leitura.
+  Pagar e confirmar exigem ação explícita. A reserva e seu identificador aparecem após o commit.
+- A lista e o detalhe provam o acesso pela RLS de Booking. A notificação usa a party da reserva do evento de
+  confirmação e a deduplicação existente. A Central limita a leitura pela RLS de destinatário.

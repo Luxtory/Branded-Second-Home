@@ -8,6 +8,7 @@ import {
 import { membershipNotificationCopy } from '@/features/identity';
 import {
   depositNotificationCopy,
+  directNotificationCopy,
   requestNotificationCopy,
 } from '@/features/luxchange/notifications';
 import {
@@ -189,6 +190,7 @@ export function notificationCopy(
       // W15: mudança do Membership (texto do identity); W20: depósito Luxchange; W21: Request; outros → aviso genérico.
       return (
         depositNotificationCopy(kind, data, format) ??
+        directNotificationCopy(kind, data, format) ??
         requestNotificationCopy(kind, data, format) ??
         membershipNotificationCopy(kind, data, format.instant)
       );

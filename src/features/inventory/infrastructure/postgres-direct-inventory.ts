@@ -6,6 +6,24 @@ export interface DirectInventoryNight {
   readonly custodyId: string;
 }
 
+// Same inventory predicate for discovery and the command's revalidation.
+const available = sql`d.checkin_at > clock_timestamp()
+  AND c.closed_at IS NULL AND c.holder_kind = 'luxtory' AND c.purpose = 'inventory'
+  AND c.inventory_origin IN ('annual_allocation', 'luxchange_cession', 'recovered_future_capacity')
+  AND NOT EXISTS (
+    SELECT 1 FROM app.date_occupancy o WHERE o.second_home_id = d.second_home_id
+      AND o.stay_date = d.stay_date AND o.released_at IS NULL)`;
+
+export async function listDirectInventoryHomes(tx: DatabaseTransaction) {
+  const { rows } = await sql<{ id: string; label: string; timezone: string }>`
+    SELECT s.id, s.label, s.timezone FROM app.second_home s
+     WHERE EXISTS (
+       SELECT 1 FROM app.second_home_date d JOIN app.date_custody c USING (second_home_id, stay_date)
+        WHERE d.second_home_id = s.id AND ${available})
+     ORDER BY s.label, s.id`.execute(tx);
+  return rows;
+}
+
 /** Availability from sealed dates, the current custody and active occupancies (TECH-023, TECH-061). */
 export async function directInventoryNights(
   tx: DatabaseTransaction,
@@ -18,12 +36,7 @@ export async function directInventoryNights(
       FROM app.second_home_date d
       JOIN app.date_custody c USING (second_home_id, stay_date)
      WHERE d.second_home_id = ${secondHomeId}::uuid AND d.stay_date = ANY(${[...dates]}::date[])
-       AND d.checkin_at > clock_timestamp()
-       AND c.closed_at IS NULL AND c.holder_kind = 'luxtory' AND c.purpose = 'inventory'
-       AND c.inventory_origin IN ('annual_allocation', 'luxchange_cession', 'recovered_future_capacity')
-       AND NOT EXISTS (
-         SELECT 1 FROM app.date_occupancy o WHERE o.second_home_id = d.second_home_id
-           AND o.stay_date = d.stay_date AND o.released_at IS NULL)
+       AND ${available}
      ORDER BY d.stay_date ${lockCustodies ? sql`FOR SHARE OF c` : sql``}`.execute(tx);
   return rows.map((row) => ({ date: row.date, custodyId: row.custody_id }));
 }

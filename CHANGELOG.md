@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- W23/E3 — Luxchange Direct na Área do Titular (REQ-065, REQ-096, REQ-097). O membro escolhe noites
+  do Inventário Luxtory, revisa Créditos e Taxa de intercâmbio separadamente, retoma a mesma tentativa
+  e confirma após a aprovação do pagamento. A reserva aparece em Reservas, o débito na Carteira e o aviso
+  de confirmação na Central. O estado do estorno acompanha o Billing.
+
 - W22 — Aceite e recusa da Request Luxchange (REQ-061, REQ-063, REQ-064, REQ-096; PD-006, PD-012; ADR-0037).
   O detentor revisa as datas e os Créditos a receber em Recebidas e decide pela solicitação. No aceite, a mesma
   transação confirma a reserva do solicitante, registra as cessões, consome a Garantia e o complemento aplicáveis,

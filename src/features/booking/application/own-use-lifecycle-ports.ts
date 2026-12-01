@@ -24,7 +24,11 @@ export interface LifecycleBooking {
   readonly openedByOperation: string;
 }
 
-export const BOOKING_ADVANCE_CHANNELS = ['own_use', 'luxchange_request'] as const;
+export const BOOKING_ADVANCE_CHANNELS = [
+  'own_use',
+  'luxchange_request',
+  'luxchange_direct',
+] as const;
 
 export type BookingAdvanceTarget = Pick<
   LifecycleBooking,

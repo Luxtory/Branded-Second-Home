@@ -67,6 +67,7 @@ export {
 } from './infrastructure/fake-payment-gateway';
 export {
   directIntent,
+  directNightCount,
   directPeriodFields,
   sameDirectIntent,
   validDirectPeriod,

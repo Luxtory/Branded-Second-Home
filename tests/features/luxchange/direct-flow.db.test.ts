@@ -42,7 +42,13 @@ import {
   type CreditTitular,
   type CreditsHarness,
 } from '../credits/credits-support';
-import { depositNights, inventoryNights, payDirect, publishDirectPolicy } from './direct-support';
+import {
+  depositNights,
+  directTerms,
+  inventoryNights,
+  payDirect,
+  publishDirectPolicy,
+} from './direct-support';
 import { depositRunner } from './luxchange-support';
 import {
   newRequester,
@@ -291,6 +297,27 @@ describe('[REQ-065][INV-2][INV-6] W23/E2 — application and Billing', () => {
       }),
       400,
       'ERR_VALIDATION',
+    );
+    expect(f.gateway.calls.charges).toBe(calls);
+  });
+
+  it('recusa a prévia quando o total de PRL excede o campo de Fee do Direct', async () => {
+    const amount = 500_000_000_000_000n;
+    const credits = ((amount * BigInt(f.multiplier)) / 100n).toString();
+    const { actor } = await member(credits);
+    await originate(c, credits, { titular: actor });
+    const h = http(actor);
+    const calls = f.gateway.calls.charges;
+    const nights = await inventoryNights(f, [amount, amount]);
+    await refused(await h.post('preview', h.period(nights)), 422, 'ERR_PARAMETER_MISSING');
+    const { intent, amount: fee } = await directTerms(pool(), f.holder.homeId, nights);
+    await refused(
+      await h.post('fee-payment', {
+        party_id: actor.partyId,
+        review: { revision: intent, fee_amount_minor: fee, fee_currency: 'BRL' },
+      }),
+      422,
+      'ERR_PARAMETER_MISSING',
     );
     expect(f.gateway.calls.charges).toBe(calls);
   });

@@ -505,3 +505,22 @@ Escopo proposto no C0b. E1 aguarda autorização expressa. Referências:
   P-11 e D2 permanecem requisitos da etapa de operação real.
 
 Provas e marcos C1–C4 constam no [plano W23](../plan/w23-luxchange-direct.md#4-etapas-e-checkpoints).
+
+### 15.1 Jornada do Titular (E3)
+
+[REQ-065] A Área do Titular encaminha ao Direct para escolher a party, a Second Home e o período. A leitura
+de Inventário projeta somente datas elegíveis. O calendário usa entrada inclusiva e saída exclusiva; um dia
+indisponível para hospedagem pode ser a saída de um período integralmente elegível. A prévia aplica a faixa
+técnica do PRL e a elegibilidade vigentes. A revisão apresenta saldo disponível, Créditos do período, Fee
+monetário e o aceite da versão de política, sem PRL em reais.
+
+[TECH-052][TECH-080] A tela de revisão conserva a chave da tentativa na navegação. Recarregar ou abrir o
+acompanhamento consulta somente o pagamento persistido do usuário que ainda representa a party, no mesmo período
+e Second Home. Se a conexão cair antes do registro do pagamento, a mesma chave permite reabrir a revisão e
+aceitar os termos antes de tentar pagar novamente. Pagar e confirmar são atos explícitos pelos contratos E2.
+A revisão anterior à cobrança pode ser atualizada. Após a cobrança, a tentativa original continua consultável,
+inclusive quando entrar na conciliação.
+
+[REQ-097] Após o commit, o resultado leva ao detalhe na lista de reservas e à Carteira existentes. A Central usa
+o outbox para uma notificação da confirmação ao destinatário da reserva. RLS filtra reservas, saldo e notificações
+pela representação vigente. Os checkpoints incluem toque, teclado, axe e overflow nas larguras da ADR-0009.

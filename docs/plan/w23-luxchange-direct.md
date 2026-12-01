@@ -206,3 +206,11 @@ As rotas de API são exercitadas em banco descartável. A jornada e o consumo de
 A abertura consulta a idempotência dos commands na transação do pagamento. Colisão com command já registrado
 recusa antes do PSP. Se outro command registrar a chave após a cobrança, a recusa do executor aciona a recuperação
 do Direct pela intenção verificada, sob a trava de pagamento do Billing.
+
+## 8. Execução da E3
+
+C2 aprovado em `bbff763` pela CI `46512238859`. A E3 usa a Área do Titular, o mês de seleção já usado na Request,
+a Carteira, a lista e o detalhe de reservas e a Central de Notificações. Prévia no servidor. A tela consulta a
+tentativa persistida em leitura separada dos atos de pagar e confirmar, reutilizando a projeção do Billing para
+evitar um POST que poderia iniciar cobrança. A revisão usa a política da versão mostrada. O C3 exercita os
+estados reais com PSP fake e PostgreSQL descartável, as regras de saída exclusiva e o isolamento por party.

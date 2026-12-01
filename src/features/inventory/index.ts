@@ -95,6 +95,7 @@ export function createLuxchangeCessionInventory(): LuxchangeCessionInventory<Dat
 
 export {
   directInventoryNights,
+  listDirectInventoryHomes,
   occupyDirectInventory,
   type DirectInventoryNight,
 } from './infrastructure/postgres-direct-inventory';
