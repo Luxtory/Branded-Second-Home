@@ -309,7 +309,7 @@ test.describe('W23 E3 — Luxchange Direct', () => {
         await member.goto('/titular');
         await member.getByRole('link', { name: 'Ver Luxchange Direct' }).tap();
         await member.getByRole('link', { name: targetLabel }).tap();
-        await expect(member).toHaveURL(new RegExp(`casa=${target.home}`));
+        await expect(member).toHaveURL((url) => url.searchParams.get('casa') === target.home);
         expect(member.viewportSize()?.width).toBe(MOBILE_WIDTH);
         await gate(member, errors, 'w23-01-direct-calendario');
         const start = await showDate(member, long.checkin);
