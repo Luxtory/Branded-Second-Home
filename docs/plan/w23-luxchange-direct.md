@@ -1,6 +1,8 @@
 # W23 — Luxchange Direct
 
-**Status:** C0b documental consolidado em 2026-11-29. E1 aguarda autorização expressa.
+**Status:** C0b documental consolidado em 2026-11-29. E1 aguarda autorização expressa. → E1–E3 aprovadas
+(C1 `21d377f`, C2 `bbff763`, C3 `db837ad`) → E4 executada em 2026-12-02 ([seção 9](#9-e4-e-checkpoint-c4)).
+Publicação fechada depende de autorização expressa do fundador.
 **Base:** `main` `772adcf335e2af0c3290068af2b28673c7443c6b`, W22 publicada, 74 migrations e capabilities fechadas.
 **Rastreabilidade:** [roadmap W23](implementation-waves.md#wave-23--luxchange-direct), [spec do slice](../specs/luxchange.md#15-w23--luxchange-direct),
 `01` §§17, 19–20, 23–24, `02` REQ-035, REQ-051, REQ-065/066/082/097, PD-009, `03` TECH-023/024/031–033/043/051–056/061/070–072/080–083/091,
@@ -214,3 +216,60 @@ a Carteira, a lista e o detalhe de reservas e a Central de Notificações. Prév
 tentativa persistida em leitura separada dos atos de pagar e confirmar, reutilizando a projeção do Billing para
 evitar um POST que poderia iniciar cobrança. A revisão usa a política da versão mostrada. O C3 exercita os
 estados reais com PSP fake e PostgreSQL descartável, as regras de saída exclusiva e o isolamento por party.
+
+## 9. E4 e checkpoint C4
+
+Fundador autorizou exclusivamente a E4 em 2026-12-02, sem merge, deploy, migration 75 em Production, ativação, PSP
+real ou parâmetros reais. Base C3 `db837ad`, árvore `5e7dade`, CI `46702467071` com lint, typecheck, test, e2e e
+security aprovados; `migrate` e `deploy` pulados. Main `772adcf` sem mudanças posteriores.
+
+| Etapa | HEAD | CI | Entrega |
+| --- | --- | --- | --- |
+| E1 | `21d377f` | `46326103326` | migration 75, completude de `create_direct`, FEFO, vínculo financeiro e corridas |
+| E2 | `bbff763` | `46512238859` | contratos, command, Billing, recuperação e conciliação |
+| E3 | `db837ad` | `46702467071` | jornada do Titular, leituras, Carteira, reservas e notificações |
+| E4 | PR #114 | CI do SHA final | auditoria, prova das capabilities fechadas, runbook e registros |
+
+**Auditoria.** Cada caso da seção 5 tem prova nomeada nas suítes W23: vínculo e cruzamentos Request ↔ Direct,
+completude e antecipação da constraint (E1); FEFO com empate, vencimento sob trava e liberação ou reversão
+concorrente; Direct × Direct na mesma noite, saldo e pagamento; Request × Direct com revarredura e mudança real de
+custódia; barreira de ocupação para Luxplus (E1/E2); idempotência, revisão alterada antes e depois do PSP, webhook
+repetido ou invertido, corrida confirmação × estorno nas duas ordens e tentativa sem registro no PSP (E2); uma noite,
+entrada em cinco dias, 16 noites, saída exclusiva, período misto recusado, retomada, reserva só após o commit e
+estorno só após o PSP (E3). Segurança conferida no código: sessão do Titular com representação revalidada, RLS por
+party nas leituras, payload da notificação restrito a IDs e datas, log sem dados pessoais e chave da tentativa na
+URL sem efeito fora da sessão (`Referrer-Policy` restritiva).
+
+**Lacuna corrigida.** Nenhuma prova exercitava o Direct no estado de uma publicação fechada. A E4 acrescenta um
+cenário em `tests/features/luxchange/direct-flow.db.test.ts`: com K4, K5 e K7 sem linha, prévia e pagamento
+respondem 503 sem chamada ao PSP, a confirmação sem tentativa responde 404 e nenhuma linha de pagamento, reserva,
+lançamento, Fee, snapshot ou operação é gravada. Nenhuma mudança de código de produção, migration ou contrato.
+
+**Gates locais.** Na árvore final (C3 + prova E4): lint (ESLint e Prettier), typecheck, Design System 56/56,
+`db:check` com 75 migrations em up → down → up e build aprovados. As quatro suítes Direct passaram 43/43 (E1 19,
+E2 21, notificação 1, leitura de reservas 2), com as quatro invariantes vazias após cada cenário E2, e
+`trace --expect REQ-065,REQ-096,REQ-097,INV-2,INV-6,CONC-8,CONC-9` cobriu 7/7. A cobertura integral local aprovou
+2.493/2.500 testes. As sete falhas foram de carga do WSL: seis timeouts e um job global de conciliação que, após
+mais de 60 s entre cenários, devolveu um pagamento aprovado sem desfecho deixado por um cenário anterior. Os quatro
+arquivos passaram isolados (89/89). A cobertura e o E2E integrais têm como evidência a CI do SHA final; o E2E não foi
+repetido localmente porque a E4 não altera código de produção.
+
+**Publicação fechada.** O merge executa a migration 75 e publica as rotas e telas com as chaves fechadas. Sem K4,
+K5 e K7, nenhuma rota Direct grava pagamento, reserva ou ledger. Permanecem desativadas todas as capabilities, em
+especial K4 `credits`, K5 `payments`, K6 `luxchange_deposit` e K7 `luxchange_exchange`. Validação mínima antes e
+depois da publicação: [runbook W23](../how-to/operacao.md#preparar-a-w23-em-produção-luxchange-direct).
+
+**Dependências do go-live econômico.** PSP real com aprovação validada na fonte e consulta que distinga ausência
+definitiva de resposta atrasada; P-11 (cancelamento comercial); D2 (backup e restauração testados); política
+`luxchange_direct`, PRL e parâmetros reais; limites Upstash; migration de ativação. Nenhuma delas bloqueia a
+publicação fechada.
+
+**Riscos residuais.**
+
+- Uma tentativa sem registro no PSP permanece `pending`, sem nova cobrança, até o adaptador real distinguir ausência
+  definitiva de resposta atrasada. Sem efeito com K5 fechada; critério de aceite da integração do PSP.
+- O Direct ainda não tem cancelamento comercial pelo Titular: depende da P-11. Sem efeito antes da ativação.
+- Depois de qualquer intenção Direct persistida, o `down` da 75 recusa por desenho; a reversão passa a ser só de
+  código. Sem efeito enquanto K5 estiver fechada.
+- Prévia e pagamento compartilham com a Request as cotas de leitura e envio. Considerar o volume conjunto ao definir
+  os limites antes da ativação.

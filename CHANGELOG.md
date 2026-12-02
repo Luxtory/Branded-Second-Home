@@ -17,7 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - W23/E3 — Luxchange Direct na Área do Titular (REQ-065, REQ-096, REQ-097). O membro escolhe noites
   do Inventário Luxtory, revisa Créditos e Taxa de intercâmbio separadamente, retoma a mesma tentativa
   e confirma após a aprovação do pagamento. A reserva aparece em Reservas, o débito na Carteira e o aviso
-  de confirmação na Central. O estado do estorno acompanha o Billing.
+  de confirmação na Central. O estado do estorno acompanha o Billing. Base W23/E1–E2: pagamento vinculado à
+  intenção Direct, consumo FEFO, reserva, ocupações, snapshot, Fee e settlement no mesmo commit (migration
+  `20261129175502`). Infraestrutura desativada: K4, K5 e K7 sem linha, sem PSP real nem operação econômica.
 
 - W22 — Aceite e recusa da Request Luxchange (REQ-061, REQ-063, REQ-064, REQ-096; PD-006, PD-012; ADR-0037).
   O detentor revisa as datas e os Créditos a receber em Recebidas e decide pela solicitação. No aceite, a mesma

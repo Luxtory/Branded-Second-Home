@@ -486,7 +486,9 @@ enquanto a P-11 estiver aberta, por migration e autorização do fundador.
 
 ## 15. W23 — Luxchange Direct
 
-Escopo proposto no C0b. E1 aguarda autorização expressa. Referências:
+Escopo proposto no C0b. E1 aguarda autorização expressa. → Implementado nas E1–E3 (C1 a C3 aprovados) e
+verificado na E4 com as capabilities fechadas ([plano W23 §9](../plan/w23-luxchange-direct.md#9-e4-e-checkpoint-c4)).
+Referências:
 [plano W23](../plan/w23-luxchange-direct.md), `01` §§23–24, `02` REQ-035, REQ-065 e PD-009,
 `03` TECH-061, TECH-080–083 e TECH-053/054. Os contratos canônicos prevalecem.
 

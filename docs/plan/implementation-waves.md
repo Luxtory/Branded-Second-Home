@@ -127,7 +127,7 @@ A afiliação de imóveis existentes, as novas páginas do Club e a publicação
 | 20 | Luxchange — depósito | luxchange | REQ-051, REQ-060 | 13, 16, 17 | — | R3 | ⬜ → 🔄 em execução (iniciada pelo fundador em 2026-11-23; [`w20-luxchange-deposito.md`](w20-luxchange-deposito.md), branch isolada: E0–E4 entregues, trace REQ-051, REQ-060 2/2; auditoria independente de 2026-11-24 aplicada — K7 `luxchange_exchange` e fatos do depósito só na transação do snapshot; PR draft a abrir pelo fundador; merge só com autorização) → ✅ concluída (#109, squash `5b8a047`, 2026-11-24; CI da `main` 45467480372; 71 migrations em Production; K6 e K7 fechadas; nenhum depósito real; D2 pendente) |
 | 21 | Request — envio | luxchange | REQ-062, PD-005, PD-007, PD-012 (envio) | 18, 19, 20 | — | R3 | ⬜ → 🔄 E0 documental em revisão (2026-11-24; [`w21-luxchange-request-envio.md`](w21-luxchange-request-envio.md); `01` v10.9, `02` v4.7, `03` v3.20 e ADR-0037 **propostos, não vigentes** até aprovação expressa do fundador no C0; E1 não autorizada) → C0 aprovado pelo fundador (2026-11-24): `01` v10.9, `02` v4.7, `03` v3.20 e ADR-0037 vigentes; E0b e PR draft de auditoria; E1 não autorizada) → ✅ concluída (#112, squash `e7454dd`, 2026-11-26; CI da `main` 45751611052; 72 migrations em Production; infraestrutura desativada: K4–K7 sem linha, nenhuma Request, pagamento ou Crédito real; D2 pendente) |
 | 22 | Request — aceite e recusa | luxchange | REQ-061, REQ-063, REQ-064, REQ-096, PD-006 | 21 | — | R3 | ⬜ → 🔄 E0 documental em revisão (2026-11-26; [`w22-luxchange-request-aceite-recusa.md`](w22-luxchange-request-aceite-recusa.md); C0 com GO condicionado em 2026-11-26: Q1–Q5 incorporadas ao plano; E1 em HOLD até a aprovação expressa do plano revisto) → plano revisto aprovado e E0b documental em revisão (2026-11-26; ADR-0037 §14, spec `luxchange` §14, STRIDE `luxchange` §8); E1 em HOLD → ✅ concluída (#113, squash `772adcf`, 2026-11-29; CI da `main` 46281015743; Production verificada com 74 migrations e capabilities fechadas) |
-| 23 | Luxchange Direct | luxchange | REQ-065 | 22 | — | R3 | ⬜ → 🔄 C0b documental consolidado ([plano W23](w23-luxchange-direct.md), E1 aguarda autorização expressa) |
+| 23 | Luxchange Direct | luxchange | REQ-065 | 22 | — | R3 | ⬜ → 🔄 C0b documental consolidado ([plano W23](w23-luxchange-direct.md), E1 aguarda autorização expressa) → E1–E3 aprovadas (C1 `21d377f`, C2 `bbff763`, C3 `db837ad`); E4 no PR #114 draft (2026-12-02; plano §9); Production na W22 com capabilities fechadas; publicação fechada só com autorização expressa |
 | 24 | Luxplus | booking, billing | REQ-066, REQ-070 | 23 | — | R3 | ⬜ |
 | 25 | Locação externa | booking, billing | REQ-012, REQ-041, REQ-042, REQ-043, REQ-071, REQ-072 | 22 | — | R3 | ⬜ |
 | 26 | Fechamento do R3: testes transversais | transversal | REQ-073, REQ-102, REQ-103 | 24, 25 | — | R3 | ⬜ |
@@ -1499,6 +1499,9 @@ como **histórico / posteriormente superado**; não resta wave paralelizável na
 
 - **Status (2026-11-29):** C0b consolidado no [plano W23](w23-luxchange-direct.md), com E1 em HOLD até
   a aprovação expressa do fundador. W22 publicada com capabilities fechadas.
+- **Status (2026-12-02):** E1–E3 aprovadas (C1 `21d377f`, C2 `bbff763`, C3 `db837ad`) e E4 executada no PR #114
+  draft, com evidências no [plano W23 §9](w23-luxchange-direct.md#9-e4-e-checkpoint-c4). Migration 75 só na branch;
+  Production na W22, com K4, K5 e K7 fechadas. Publicação fechada depende de autorização expressa do fundador.
 - **Goal**: reservar capacidade do Inventário Luxtory com Créditos, sem aceite de terceiro.
 - **IDs (dona)**: REQ-065. **TECH**: TECH-061, TECH-080, TECH-082.
 - **Scope (slices/files)**: `luxchange`. `create_direct` em `POST /v1/luxchange/direct`: só Inventário Luxtory,
