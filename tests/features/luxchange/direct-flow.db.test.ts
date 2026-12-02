@@ -31,7 +31,7 @@ import { responseValidator } from '../../support/openapi';
 import { waitForLockWaiter } from '../../support/platform-fixtures';
 import { publishParameter } from '../billing/billing-support';
 import { addDays } from '../booking/booking-support';
-import { activate, connect } from '../booking/lifecycle-support';
+import { activate, connect, deactivate } from '../booking/lifecycle-support';
 import {
   creditsHarness,
   lotRow,
@@ -259,6 +259,37 @@ describe('[REQ-065][INV-2][INV-6] W23/E2 — application and Billing', () => {
       [result.booking_id],
     );
     expect(rows).toEqual([{ revision: input.review.revision, events: 1 }]);
+  });
+
+  it('[ADR-0037] com K4, K5 e K7 fechadas, prévia e pagamento respondem 503 sem PSP e nada é gravado', async () => {
+    const { actor, lot } = await member('200');
+    const h = http(actor);
+    const nights = await inventoryNights(f, [1000n]);
+    const input = await h.review(nights);
+    const facts = async () =>
+      (
+        await pool().query(`SELECT
+        (SELECT count(*)::int FROM app.payment) AS payments,
+        (SELECT count(*)::int FROM app.booking) AS bookings,
+        (SELECT count(*)::int FROM app.credit_entry) AS entries,
+        (SELECT count(*)::int FROM app.fee_charge) AS fees,
+        (SELECT count(*)::int FROM app.economic_snapshot) AS snapshots,
+        (SELECT count(*)::int FROM app.operation) AS operations`)
+      ).rows[0];
+    const before = await facts();
+    const charges = f.gateway.calls.charges;
+    await deactivate(c.h, 'credits', 'payments', 'luxchange_exchange');
+    try {
+      const key = randomUUID();
+      await refused(await h.post('preview', h.period(nights)), 503, 'ERR_UNAVAILABLE');
+      await refused(await h.post('fee-payment', input, key), 503, 'ERR_UNAVAILABLE');
+      await refused(await h.post('confirm', input, key), 404, 'ERR_NOT_FOUND');
+    } finally {
+      await activate(c.h, 'credits', 'payments', 'luxchange_exchange');
+    }
+    expect(f.gateway.calls.charges).toBe(charges);
+    expect(await facts()).toEqual(before);
+    expect(await lotRow(pool(), lot)).toMatchObject({ available: '200', consumed: '0' });
   });
 
   it('rejeita inventário misto, falta de Créditos e faixa superior a 366 antes do PSP', async () => {
