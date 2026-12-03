@@ -233,13 +233,17 @@ export async function fixtureBooking(
   );
   if (existing.rows[0] !== undefined) return existing.rows[0].id;
   const id = randomUUID();
+  // Canais de party (Request, Direct e, desde a W24, Luxplus) pertencem à party, nunca à holding (CHECKs de canal).
+  const partyChannel = ['luxchange_request', 'luxchange_direct', 'luxplus'].includes(channel);
   await client.query('SET LOCAL session_replication_role = replica');
   await client.query(
-    `INSERT INTO app.booking (id, second_home_id, channel, holding_id, stake_id, checkin_date, checkout_date, state,
-       opened_by_operation, confirmed_at)
-     SELECT $1, $2, $3, (SELECT h.id FROM app.holding h WHERE h.second_home_id = $2 LIMIT 1), $4, $5::date,
-            $5::date + 1, 'confirmed', $6, now()`,
-    [id, home, channel, stakeId, stayDate, operationId],
+    `INSERT INTO app.booking (id, second_home_id, channel, holding_id, party_id, stake_id, checkin_date, checkout_date,
+       state, opened_by_operation, confirmed_at)
+     SELECT $1, $2, $3,
+            CASE WHEN NOT $7::boolean THEN (SELECT h.id FROM app.holding h WHERE h.second_home_id = $2 LIMIT 1) END,
+            CASE WHEN $7::boolean THEN (SELECT h.party_id FROM app.holding h WHERE h.second_home_id = $2 LIMIT 1) END,
+            $4, $5::date, $5::date + 1, 'confirmed', $6, now()`,
+    [id, home, channel, stakeId, stayDate, operationId, partyChannel],
   );
   await client.query('SET LOCAL session_replication_role = origin');
   return id;
