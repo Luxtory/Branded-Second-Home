@@ -22,6 +22,8 @@ export {
 } from './domain/settlement';
 export type {
   BillingStore,
+  DirectBillingStore,
+  DirectPaymentAttempt,
   GatewayCharge,
   GatewayEvent,
   GatewayRefund,
@@ -63,3 +65,11 @@ export {
   createFakePaymentGateway,
   type FakePaymentGateway,
 } from './infrastructure/fake-payment-gateway';
+export {
+  directIntent,
+  directNightCount,
+  directPeriodFields,
+  sameDirectIntent,
+  validDirectPeriod,
+  type DirectIntent,
+} from './domain/direct-intent';

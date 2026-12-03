@@ -1,8 +1,8 @@
-import type { RejectionCode } from '@/features/platform';
+import type { ErrorCode } from '@/features/platform';
 
 /** Recusa funcional fora da transação de um command (pagamento, webhook): mesmo vocabulário do TECH-056. */
 export class PaymentRejection extends Error {
-  constructor(readonly code: RejectionCode) {
+  constructor(readonly code: ErrorCode) {
     super(code);
     this.name = 'PaymentRejection';
   }

@@ -92,3 +92,10 @@ export {
 export function createLuxchangeCessionInventory(): LuxchangeCessionInventory<DatabaseTransaction> {
   return createPostgresLuxchangeCessionInventory();
 }
+
+export {
+  directInventoryNights,
+  listDirectInventoryHomes,
+  occupyDirectInventory,
+  type DirectInventoryNight,
+} from './infrastructure/postgres-direct-inventory';

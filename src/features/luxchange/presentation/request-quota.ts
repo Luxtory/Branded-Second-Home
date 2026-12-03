@@ -3,6 +3,7 @@ import {
   ConfigurationMissingError,
   createMemoryRateLimiter,
   createUpstashRateLimiter,
+  errorResponse,
   loadEnv,
   loadRuntimeConfig,
   RateLimiterUnavailableError,
@@ -146,3 +147,17 @@ export function withSendQuota<I, R extends JsonValue, Tx>(
 /** Uma instância por processo (o limitador fake mantém contadores em memória). */
 let shared: RequestQuota | null = null;
 export const productionRequestQuota = (): RequestQuota => (shared ??= createRequestQuota());
+
+/** Desfecho do limitador → resposta (`null` = segue): 429 com `retry-after`, 409 sem limites, 503 sem resposta segura. */
+export function quotaRefusal(
+  decision: RequestQuotaDecision,
+  correlationId: string,
+): Response | null {
+  if (decision.status === 'allowed') return null;
+  if (decision.status === 'parameter_missing')
+    return errorResponse('ERR_PARAMETER_MISSING', correlationId);
+  if (decision.status === 'unavailable') return errorResponse('ERR_UNAVAILABLE', correlationId);
+  const limited = errorResponse('ERR_RATE_LIMITED', correlationId);
+  limited.headers.set('retry-after', String(decision.retryAfterSeconds));
+  return limited;
+}

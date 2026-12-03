@@ -20,8 +20,14 @@ import {
   systemClock,
   type OperationalAlertEvent,
 } from '@/features/platform';
+import {
+  inventoryNights,
+  payDirect,
+  publishDirectPolicy,
+  type DirectPayment,
+} from '../luxchange/direct-support';
 import { attempt } from '../credits/credits-support';
-import { deactivate, openOperation } from '../booking/lifecycle-support';
+import { activate, deactivate, openOperation } from '../booking/lifecycle-support';
 import {
   WEBHOOK_SECRET,
   billingHarness,
@@ -66,12 +72,16 @@ const fee = (prl: bigint) => {
 function run(
   command: 'send_request' | 'create_direct',
   input: Record<string, unknown>,
-  options: { settle?: boolean; key?: string } = {},
+  options: {
+    settle?: boolean;
+    key?: string;
+    direct?: { nights: readonly string[]; payment: DirectPayment };
+  } = {},
 ) {
   return executorFor(b.c, b.titular)(
-    feeHandler(b, command, options.settle),
-    { second_home_id: b.titular.homeId, ...input },
-    options.key,
+    feeHandler(b, command, options.settle, options.direct),
+    { second_home_id: options.direct ? f.holder.homeId : b.titular.homeId, ...input },
+    options.key ?? options.direct?.payment.key,
   );
 }
 
@@ -118,7 +128,16 @@ async function refundsOf(paymentId: string) {
 beforeAll(async () => {
   b = await billingHarness({ rate: RATE_12, minimum: MINIMUM.toString() });
   f = await requestFixture(b.c);
+  await activate(b.c.h, 'luxchange_deposit');
+  await publishDirectPolicy(f);
 }, 240_000);
+
+async function paidDirect(prl: bigint) {
+  const nights = await inventoryNights(f, [prl]);
+  const payment = await payDirect(f, b.titular, nights, false, b.gateway);
+  await originate(b.c, payment.intent.credits);
+  return { nights, payment };
+}
 
 afterAll(async () => {
   await b?.c.h.close();
@@ -217,11 +236,16 @@ describe('pagamento em duas fases (TECH-080, TECH-081, ADR-008)', () => {
 describe('Luxchange Fee por operação (TECH-082, BR-230, TECH-025)', () => {
   it('[BR-230][TECH-082] 12% do PRL total do período, conferido pelo banco com o snapshot; um Fee por operação e por pagamento', async () => {
     const prl = 500_000n;
-    const payment = await pay(b, fee(prl));
-    const outcome = await run('create_direct', {
-      payment_id: payment.id,
-      prl_total_minor: prl.toString(),
-    });
+    const direct = await paidDirect(prl);
+    const payment = direct.payment;
+    const outcome = await run(
+      'create_direct',
+      {
+        payment_id: payment.id,
+        prl_total_minor: prl.toString(),
+      },
+      { direct },
+    );
     expect(outcome).toMatchObject({ status: 'committed', result: { amount_minor: '60000' } });
     const again = await run('create_direct', {
       payment_id: payment.id,
@@ -231,11 +255,15 @@ describe('Luxchange Fee por operação (TECH-082, BR-230, TECH-025)', () => {
   });
 
   it('[BR-230] mínimo por operação quando 12% fica abaixo dele', async () => {
-    const payment = await pay(b, MINIMUM);
-    const outcome = await run('create_direct', {
-      payment_id: payment.id,
-      prl_total_minor: '40000',
-    });
+    const direct = await paidDirect(40_000n);
+    const outcome = await run(
+      'create_direct',
+      {
+        payment_id: direct.payment.id,
+        prl_total_minor: '40000',
+      },
+      { direct },
+    );
     expect(outcome).toMatchObject({
       status: 'committed',
       result: { amount_minor: MINIMUM.toString() },
@@ -447,11 +475,11 @@ describe('reversão, apuração e estorno (PD-006, TECH-082, TECH-083)', () => {
   });
 
   it('[TECH-082] Direct paga e apura na mesma operação; Fee de Direct não tem reversão pré-aceite', async () => {
-    const payment = await pay(b, fee(200_000n));
+    const direct = await paidDirect(200_000n);
     const outcome = await run(
       'create_direct',
-      { payment_id: payment.id, prl_total_minor: '200000' },
-      { settle: true },
+      { payment_id: direct.payment.id, prl_total_minor: '200000' },
+      { settle: true, direct },
     );
     expect(outcome.status).toBe('committed');
   });
@@ -625,12 +653,17 @@ describe('webhook (ADR-006, TECH-081, TECH-110)', () => {
 
 describe('conciliação e recuperação (TECH-090, TECH-101, TECH-080)', () => {
   it('[TECH-080] aprovado + falha do domínio → sem desfecho → estorno pela conciliação (fluxo imediato), uma vez', async () => {
-    const payment = await pay(b, fee(500_000n));
-    const failed = await run('create_direct', {
-      payment_id: payment.id,
-      prl_total_minor: '500000',
-      fail_after_charge: true,
-    });
+    const direct = await paidDirect(500_000n);
+    const payment = direct.payment;
+    const failed = await run(
+      'create_direct',
+      {
+        payment_id: payment.id,
+        prl_total_minor: '500000',
+        fail_after_charge: true,
+      },
+      { direct },
+    );
     expect(failed).toMatchObject({ status: 'rejected', code: 'ERR_CAPACITY_UNAVAILABLE' });
     const first = await reconcilePayment(reconcileDeps(), payment.id, randomUUID());
     expect(first?.state).toBe('succeeded');
@@ -741,9 +774,10 @@ describe('conciliação e recuperação (TECH-090, TECH-101, TECH-080)', () => {
   });
 
   it('[TECH-110] vínculo do Fee × estorno da conciliação em paralelo: exatamente um vence', async () => {
-    const payment = await pay(b, fee(300_000n));
+    const direct = await paidDirect(300_000n);
+    const payment = direct.payment;
     const [bind, refund] = await Promise.all([
-      run('create_direct', { payment_id: payment.id, prl_total_minor: '300000' }),
+      run('create_direct', { payment_id: payment.id, prl_total_minor: '300000' }, { direct }),
       reconcilePayment(reconcileDeps(), payment.id, randomUUID()),
     ]);
     const bound = bind.status === 'committed';

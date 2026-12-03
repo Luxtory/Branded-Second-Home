@@ -1,3 +1,4 @@
+import { debitWithDirect, publishDirectPolicy } from './direct-support';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { sql } from 'kysely';
@@ -23,7 +24,6 @@ import {
   insertEntry,
   lotRow,
   monthsAgo,
-  move,
   systemExecutor,
   TEST_VALIDITY_MONTHS,
   type CreditsHarness,
@@ -316,39 +316,6 @@ describe('W22 — validade da Garantia na escrita do ledger', () => {
     expect(await lotRow(pool(), target.lot)).toMatchObject({ held: '500', expired: '0' });
   });
 
-  it('[TECH-070][TECH-071] preserva o bucket estrito de reverse e veda consume depois da validade', async () => {
-    const requester = await newRequester(f);
-    const lotId = await fundRequestCredits(f, requester, '500');
-    const titular = { kind: 'titular', titular: requester } as const;
-    const spend = { lotId, movement: 'consume', from: 'available', to: 'consumed', quantity: '1' };
-    const [parent] = await move(c, 'create_direct', titular, [spend]);
-    const appUrl = c.h.database.appUrl;
-    const reverseTo = (to: string) =>
-      attempt(appUrl, 'reverse_credit', { kind: 'admin', admin: c.admin }, (client, op) =>
-        insertEntry(client, op, {
-          lotId,
-          parent: parent!,
-          movement: 'reverse',
-          from: 'consumed',
-          to,
-          quantity: '1',
-          basis: 'Teste W22',
-        }),
-      );
-    const wrongBucket = { code: '23514', constraint: 'credit_entry_validity_bucket' };
-    await expect(reverseTo('expired')).rejects.toMatchObject(wrongBucket);
-    await ageLot(c.h, lotId, monthsAgo(TEST_VALIDITY_MONTHS, 1));
-    await expect(reverseTo('available')).rejects.toMatchObject(wrongBucket);
-    await expect(
-      attempt(appUrl, 'create_direct', titular, (client, op) => insertEntry(client, op, spend)),
-    ).rejects.toMatchObject({ code: '23514', constraint: 'credits_lot_expired' });
-    expect(await lotRow(pool(), lotId)).toMatchObject({
-      consumed: '1',
-      available: '499',
-      expired: '0',
-    });
-  });
-
   it('[TECH-110] down restaura a função da 73 e up reaplica só o corpo, preservando histórico e atributos', async () => {
     await seed(await pricedNights(f, [5_000n]));
     const readFunction = async () =>
@@ -366,12 +333,14 @@ describe('W22 — validade da Garantia na escrita do ledger', () => {
     const body73 = file73.match(
       /CREATE OR REPLACE FUNCTION app\.credit_entry_write\(\) RETURNS trigger\n[^]*?\nAS \$\$([^]*?)\$\$;/,
     )?.[1];
-    const patched = await readFunction();
+    const latest = await readFunction();
     const before = await readHistory();
     expect(body73).toBeDefined();
     expect(before.length).toBeGreaterThan(0);
-    expect(patched.body).not.toBe(body73);
     const url = c.h.database.url;
+    await dbmate(['rollback'], { url });
+    const patched = await readFunction();
+    expect(patched.body).not.toBe(body73);
     await dbmate(['rollback'], { url });
     try {
       expect(await readFunction()).toEqual({ body: body73, attributes: patched.attributes });
@@ -379,7 +348,40 @@ describe('W22 — validade da Garantia na escrita do ledger', () => {
     } finally {
       await migrateUp(url);
     }
-    expect(await readFunction()).toEqual(patched);
+    expect(await readFunction()).toEqual(latest);
     expect(await readHistory()).toEqual(before);
+  });
+
+  it('[TECH-070][TECH-071] preserva o bucket estrito de reverse e veda consume depois da validade', async () => {
+    const requester = await newRequester(f);
+    const lotId = await fundRequestCredits(f, requester, '500');
+    await publishDirectPolicy(f);
+    const parent = await debitWithDirect(f, requester, lotId, '1');
+    const appUrl = c.h.database.appUrl;
+    const reverseTo = (to: string) =>
+      attempt(appUrl, 'reverse_credit', { kind: 'admin', admin: c.admin }, (client, op) =>
+        insertEntry(client, op, {
+          lotId,
+          parent: parent!,
+          movement: 'reverse',
+          from: 'consumed',
+          to,
+          quantity: '1',
+          basis: 'Teste W22',
+        }),
+      );
+    const wrongBucket = { code: '23514', constraint: 'credit_entry_validity_bucket' };
+    await expect(reverseTo('expired')).rejects.toMatchObject(wrongBucket);
+    await ageLot(c.h, lotId, monthsAgo(TEST_VALIDITY_MONTHS, 1));
+    await expect(reverseTo('available')).rejects.toMatchObject(wrongBucket);
+    await expect(debitWithDirect(f, requester, lotId, '1')).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'credits_lot_expired',
+    });
+    expect(await lotRow(pool(), lotId)).toMatchObject({
+      consumed: '1',
+      available: '499',
+      expired: '0',
+    });
   });
 });

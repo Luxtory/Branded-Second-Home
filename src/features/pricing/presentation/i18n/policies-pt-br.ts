@@ -73,6 +73,8 @@ export const policiesMessages = {
     } satisfies Record<FractionAxis, (percent: string) => string>,
     /** W21: para o membro, o nome aprovado na comunicação ("Taxa de intermediação"); Admin segue "Luxchange Fee". */
     memberFee: (percent: string) => `${percent}% da Taxa de intermediação é devolvido em dinheiro.`,
+    directMemberFee: (percent: string) =>
+      `${percent}% da Taxa de intercâmbio é devolvido em dinheiro.`,
   },
   acceptance: {
     label: (version: string, since: string) =>

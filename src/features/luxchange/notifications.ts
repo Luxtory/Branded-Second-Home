@@ -5,3 +5,4 @@ export {
   type DepositNotificationCopy,
 } from './presentation/deposit-notification-copy';
 export { requestNotificationCopy } from './presentation/request-notification-copy';
+export { directNotificationCopy } from './presentation/direct-notification-copy';

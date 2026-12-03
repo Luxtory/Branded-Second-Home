@@ -11,6 +11,7 @@ import {
 } from '../domain/credit';
 import type {
   CreditStore,
+  DirectCreditStore,
   EntryDraft,
   OpenEntry,
   OriginatedLot,
@@ -185,9 +186,47 @@ export async function consumeCredits<Tx>(
   input: { readonly partyId: string; readonly quantity: string },
 ): Promise<Movement[]> {
   const lots = await lockUsable(context, deps, input.partyId);
-  const allocations = allocateFefo(lots, input.quantity);
+  return record(context, deps, consumptionDrafts(lots, input.quantity));
+}
+
+function consumptionDrafts(lots: readonly UsableLot[], quantity: string): EntryDraft[] {
+  const allocations = allocateFefo(lots, quantity);
   if (allocations === null) throw new CommandRejection('ERR_CREDITS_INSUFFICIENT');
-  return record(context, deps, drafts(allocations, 'consume', 'available', 'consumed'));
+  return drafts(allocations, 'consume', 'available', 'consumed');
+}
+
+export async function requireAvailableCredits<Tx>(
+  store: DirectCreditStore<Tx>,
+  tx: Tx,
+  partyId: string,
+  quantity: string,
+): Promise<void> {
+  if (allocateFefo(await store.availableLots(tx, partyId), quantity) === null)
+    throw new CommandRejection('ERR_CREDITS_INSUFFICIENT');
+}
+
+/** The union is locked by migration 75. Spend the original available balance before returning competing holds. */
+export async function consumeDirectCredits<Tx>(
+  context: LedgerContext<Tx>,
+  store: DirectCreditStore<Tx>,
+  input: {
+    readonly partyId: string;
+    readonly quantity: string;
+    readonly releasing: readonly string[];
+  },
+): Promise<void> {
+  const { tx, locks, operationId } = context;
+  const { available, holds } = await store.lockDirectLots(
+    tx,
+    operationId,
+    input.partyId,
+    input.releasing,
+  );
+  claimLots(locks, [...available, ...holds.map((hold) => ({ ...hold, id: hold.lotId }))]);
+  await store.insertEntries(tx, operationId, [
+    ...consumptionDrafts(available, input.quantity),
+    ...releaseDrafts(holds),
+  ]);
 }
 
 /** Aceite (`held → consumed`): todo o saldo ainda reservado pela operação de Garantia. */
@@ -222,18 +261,18 @@ export async function releaseHold<Tx>(
   input: { readonly holdOperationId: string },
 ): Promise<Movement[]> {
   const open = await lockOpen(context, deps, input.holdOperationId, 'hold');
-  return record(
-    context,
-    deps,
-    open.map((entry) => ({
-      lotId: entry.lotId,
-      movement: 'release',
-      from: 'held',
-      to: entry.valid ? 'available' : 'expired',
-      quantity: entry.remaining,
-      parentEntryId: entry.entryId,
-    })),
-  );
+  return record(context, deps, releaseDrafts(open));
+}
+
+function releaseDrafts(open: readonly OpenEntry[]): EntryDraft[] {
+  return open.map((entry) => ({
+    lotId: entry.lotId,
+    movement: 'release',
+    from: 'held',
+    to: entry.valid ? 'available' : 'expired',
+    quantity: entry.remaining,
+    parentEntryId: entry.entryId,
+  }));
 }
 
 /** Applies only the original holds and the lot originated for the accepted Request (TECH-073). */

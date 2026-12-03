@@ -112,7 +112,12 @@ export async function recoverRequestPayment(
 ) {
   try {
     const payment = await deps.findPayment(paymentId);
-    if (payment === null || payment.payerPartyId !== viewer.partyId || payment.state !== 'approved')
+    if (
+      payment === null ||
+      payment.payerPartyId !== viewer.partyId ||
+      payment.directIntent != null ||
+      payment.state !== 'approved'
+    )
       return;
     await deps.reconcile(paymentId, correlationId);
   } catch (error) {

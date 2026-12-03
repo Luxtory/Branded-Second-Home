@@ -54,6 +54,19 @@ export interface RequestAcceptanceCreditStore<Tx> extends Pick<
   }>;
 }
 
+export interface DirectCreditStore<Tx> extends Pick<CreditStore<Tx>, 'insertEntries'> {
+  availableLots(tx: Tx, partyId: string): Promise<readonly UsableLot[]>;
+  lockDirectLots(
+    tx: Tx,
+    operationId: string,
+    partyId: string,
+    holdOperationIds: readonly string[],
+  ): Promise<{
+    readonly available: readonly UsableLot[];
+    readonly holds: readonly OpenEntry[];
+  }>;
+}
+
 /** Persistência dos Créditos (PostgreSQL em `infrastructure/`); toda trava segue a TECH-053. */
 export interface CreditStore<Tx> {
   /**

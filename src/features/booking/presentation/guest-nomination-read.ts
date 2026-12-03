@@ -62,6 +62,7 @@ export async function readTitularGuestNomination(
         .selectFrom('app.booking')
         .select('id')
         .where('id', '=', bookingId)
+        .where('channel', '=', 'own_use')
         .executeTakeFirst()) ?? null,
     async (tx) => {
       const row = await tx

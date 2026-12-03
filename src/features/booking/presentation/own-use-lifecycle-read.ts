@@ -28,12 +28,12 @@ import {
 } from '../domain/own-use-lifecycle';
 
 /**
- * Leituras do ciclo da reserva na Área do Titular (W13 E4b; spec booking §10.15). A RLS da W12 prova a reserva — só a
- * holding vigente que o usuário representa (TECH-052) — e, no mesmo instantâneo (`repeatable read`, só leitura), o
- * servidor lê os campos fora do `GRANT` de coluna: exceção aberta, classificação, instante do cancelamento e noites com
- * `checkin_at`. Retorno mínimo para a tela: nunca `incident_ref`, base registrada, autorização ou custódia.
+ * Leituras do ciclo da reserva na Área do Titular (W13 E4b; W23 E3; TECH-052). A RLS de `booking` prova o acesso
+ * pela holding do uso próprio ou pela party do Direct. No mesmo instantâneo, o servidor completa os campos da tela,
+ * inclusive o nome da Second Home quando a party do Direct não tem holding no destino.
  */
 const LIFECYCLE_CAPABILITY = 'own_use_lifecycle';
+const TITULAR_BOOKING_CHANNELS = ['own_use', 'luxchange_direct'] as const;
 const micros = (column: string) =>
   sql<string>`(extract(epoch FROM ${sql.ref(column)}) * 1000000)::bigint::text`;
 
@@ -53,7 +53,7 @@ export interface TitularBookingItem {
 
 export interface TitularBookingDetail extends TitularBookingItem {
   readonly secondHomeId: string;
-  /** Party da holding vigente — o `party_id` do command do Titular. */
+  /** Party da holding de uso próprio ou da reserva Direct. */
   readonly partyId: string;
   readonly exception: {
     readonly type: ExceptionType;
@@ -84,8 +84,20 @@ const modalityOf = (modality: string): Modality => (modality === 'owner' ? 'owne
 const bucketOf = (season: string, leap: boolean): UseRightBucket =>
   leap ? 'leap' : season === 'alta' ? 'alta' : 'media';
 
-/** Reservas visíveis (RLS) e, no servidor, só o que separa seção e situação. */
-async function visibleBookings(tx: DatabaseTransaction) {
+/** O acesso à reserva Direct independe da visibilidade da Second Home na RLS de holdings. */
+async function visibleBookingIds(tx: DatabaseTransaction, bookingId?: string) {
+  const bookings = tx
+    .selectFrom('app.booking')
+    .select('id')
+    .where('channel', 'in', TITULAR_BOOKING_CHANNELS);
+  const rows = await (
+    bookingId === undefined ? bookings : bookings.where('id', '=', bookingId)
+  ).execute();
+  return rows.map(({ id }) => id);
+}
+
+/** Fatos de calendário e catálogo somente para os IDs provados no mesmo instantâneo. */
+async function authorizedBookings(tx: DatabaseTransaction, ids: readonly string[]) {
   return tx
     .selectFrom('app.booking as b')
     .innerJoin('app.second_home as s', 's.id', 'b.second_home_id')
@@ -101,7 +113,7 @@ async function visibleBookings(tx: DatabaseTransaction) {
       sql<string>`b.checkout_date::text`.as('checkoutDate'),
       'b.confirmed_at as confirmedAt',
     ])
-    .where('b.channel', '=', 'own_use')
+    .where('b.id', 'in', ids)
     .orderBy('b.checkin_date', 'desc')
     .execute();
 }
@@ -173,7 +185,7 @@ async function openExceptions(tx: DatabaseTransaction, ids: readonly string[]) {
 }
 
 function item(
-  row: Awaited<ReturnType<typeof visibleBookings>>[number],
+  row: Awaited<ReturnType<typeof authorizedBookings>>[number],
   facts: ServerFacts,
   now: Date,
 ): TitularBookingItem {
@@ -206,12 +218,10 @@ export async function readTitularBookingList(
   const result = await withUserThenServerRead(
     db,
     { sub: userId, role: 'authenticated' },
-    (tx) => visibleBookings(tx),
-    async (tx, rows) => {
-      const facts = await serverFacts(
-        tx,
-        rows.map((row) => row.id),
-      );
+    (tx) => visibleBookingIds(tx),
+    async (tx, ids) => {
+      if (ids.length === 0) return [];
+      const [rows, facts] = await Promise.all([authorizedBookings(tx, ids), serverFacts(tx, ids)]);
       return rows.flatMap((row) => {
         const fact = facts.get(row.id);
         return fact === undefined ? [] : [item(row, fact, now)];
@@ -231,8 +241,11 @@ export async function readTitularBooking(
   return withUserThenServerRead(
     db,
     { sub: userId, role: 'authenticated' },
-    async (tx) => (await visibleBookings(tx)).find((row) => row.id === bookingId) ?? null,
-    (tx, row) => detail(tx, row, now),
+    async (tx) => (await visibleBookingIds(tx, bookingId))[0] ?? null,
+    async (tx, id) => {
+      const [row] = await authorizedBookings(tx, [id]);
+      return row === undefined ? null : detail(tx, row, now);
+    },
   );
 }
 
@@ -265,18 +278,18 @@ async function cessionSource(
 
 async function detail(
   tx: DatabaseTransaction,
-  row: Awaited<ReturnType<typeof visibleBookings>>[number],
+  row: Awaited<ReturnType<typeof authorizedBookings>>[number],
   now: Date,
 ): Promise<TitularBookingDetail> {
   const booking = await tx
     .selectFrom('app.booking as b')
-    .innerJoin('app.holding as h', 'h.id', 'b.holding_id')
+    .leftJoin('app.holding as h', 'h.id', 'b.holding_id')
     .select([
       'b.second_home_id',
       'b.stake_id',
       'b.last_transition_id',
       'b.cancellation_class',
-      'h.party_id',
+      sql<string>`coalesce(b.party_id, h.party_id)`.as('party_id'),
     ])
     .where('b.id', '=', row.id)
     .executeTakeFirstOrThrow();
@@ -356,7 +369,7 @@ async function detail(
       granted: Number(balance.granted),
       remaining: Number(balance.remaining),
     })),
-    lifecycleOpen: activation !== undefined,
+    lifecycleOpen: row.channel === 'own_use' && activation !== undefined,
   };
 }
 
@@ -368,7 +381,7 @@ export async function readTitularCancellation(
   db: Database = getDatabase(),
 ): Promise<TitularCancellation | null> {
   const booking = await readTitularBooking(userId, bookingId, now, db);
-  if (booking === null) return null;
+  if (booking?.channel !== 'own_use') return null;
   return {
     booking,
     preview: cancellationPreview({

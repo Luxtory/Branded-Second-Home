@@ -24,7 +24,7 @@ export interface MonthDay {
   /** `on`: pode ser escolhida (mostra os Créditos); `off` e `past`: indisponível ou passada — discretas, sem ação. */
   readonly status: 'on' | 'off' | 'past';
   readonly credits: string | null;
-  readonly season: SeasonTier;
+  readonly season?: SeasonTier;
 }
 
 /**
@@ -39,6 +39,8 @@ export function RequestMonth(props: {
   readonly onMonth: (month: string) => void;
   readonly day: (date: string) => MonthDay | undefined;
   readonly selected: ReadonlySet<string>;
+  /** Exclusive checkout may be selectable without being an available night. */
+  readonly canChoose?: (date: string) => boolean;
   readonly label: (date: string) => string;
   readonly onChoose: (date: string) => void;
   readonly focusDate: string | null;
@@ -91,6 +93,7 @@ export function RequestMonth(props: {
     ...days.map((date) => {
       const day = props.day(date);
       const isSelected = props.selected.has(date);
+      const selectable = props.canChoose?.(date) ?? day?.status === 'on';
       return (
         <td key={date} data-selected={isSelected ? '' : undefined}>
           <button
@@ -99,8 +102,8 @@ export function RequestMonth(props: {
             data-date={date}
             tabIndex={date === focused ? 0 : -1}
             aria-label={props.label(date)}
-            aria-pressed={day?.status === 'on' ? isSelected : undefined}
-            aria-disabled={day?.status === 'on' ? undefined : true}
+            aria-pressed={selectable || isSelected ? isSelected : undefined}
+            aria-disabled={selectable ? undefined : true}
             onClick={() => {
               props.onFocusDate(date);
               props.onChoose(date);

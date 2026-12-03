@@ -8,6 +8,7 @@ import {
 } from '@/features/identity';
 import { unavailableKeys } from '@/features/platform';
 import { luxchangePaths } from '../paths';
+import { directMessages } from './i18n/direct-pt-br';
 import { DepositCalendar } from './deposit-calendar';
 import { dateList, formatCredits, fullDate, instantDate, operationCode } from './deposit-format';
 import {
@@ -190,6 +191,11 @@ export async function TitularLuxchangeSection({ session }: { readonly session: V
       <p className="lx-body">
         <a className="lx-link" href={luxchangePaths.deposit}>
           {text.area.link}
+        </a>
+      </p>
+      <p className="lx-body">
+        <a className="lx-link" href={luxchangePaths.direct}>
+          {directMessages.area}
         </a>
       </p>
     </section>

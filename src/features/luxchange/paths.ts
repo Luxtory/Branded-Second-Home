@@ -17,6 +17,23 @@ export const luxchangePaths = {
     `/titular/luxchange/solicitacoes/recebidas/${encodeURIComponent(requestId)}`,
   requestDecision: (requestId: string, action: 'accept' | 'reject') =>
     `/v1/luxchange/requests/${encodeURIComponent(requestId)}/${action}`,
+  direct: '/titular/luxchange/direct',
+  directFor: (partyId: string, secondHomeId?: string) =>
+    `/titular/luxchange/direct?${new URLSearchParams({ party: partyId, ...(secondHomeId === undefined ? {} : { casa: secondHomeId }) })}`,
+  directReview: (
+    partyId: string,
+    secondHomeId: string,
+    checkin: string,
+    checkout: string,
+    attempt?: string,
+  ) =>
+    `/titular/luxchange/direct/revisao?${new URLSearchParams({
+      party: partyId,
+      casa: secondHomeId,
+      entrada: checkin,
+      saida: checkout,
+      ...(attempt === undefined ? {} : { tentativa: attempt }),
+    })}`,
   wallet: '/titular/carteira',
   walletFor: (partyId: string) => `/titular/carteira?pessoa=${encodeURIComponent(partyId)}`,
   area: '/titular',

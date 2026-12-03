@@ -11,8 +11,10 @@ function Effects({
   readonly effects: PolicyEffects;
   readonly member: boolean;
 }) {
+  const memberFee =
+    mechanism === 'luxchange_direct' ? text.terms.directMemberFee : text.terms.memberFee;
   const line = (axis: ReturnType<typeof fractionAxes>[number], percent: string) =>
-    member && axis === 'fee' ? text.terms.memberFee(percent) : text.terms.effects[axis](percent);
+    member && axis === 'fee' ? memberFee(percent) : text.terms.effects[axis](percent);
   return (
     <ul className="lx-pricing__history">
       <li>{text.terms.capacity}</li>
@@ -40,7 +42,7 @@ export function PolicyTerms(props: {
   readonly mechanism: PolicyMechanism;
   readonly config: PolicyConfig;
   readonly headingLevel?: 3 | 4;
-  /** `member`: a tela do membro (Taxa de intermediação); padrão: o texto do Admin. */
+  /** `member`: os termos da tela do membro; padrão: o texto do Admin. */
   readonly audience?: 'admin' | 'member';
 }) {
   const member = props.audience === 'member';

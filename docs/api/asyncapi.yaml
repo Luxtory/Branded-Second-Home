@@ -61,6 +61,8 @@ channels:
         $ref: '#/components/messages/LuxchangeRequestClosed'
       luxchangeRequestAccepted:
         $ref: '#/components/messages/LuxchangeRequestAccepted'
+      luxchangeDirectConfirmed:
+        $ref: '#/components/messages/LuxchangeDirectConfirmed'
 
 operations:
   publishOutboxEvent:
@@ -397,6 +399,23 @@ components:
                 const: luxchange.request_accepted
               payload:
                 $ref: '#/components/schemas/LuxchangeRequestAcceptedPayload'
+    LuxchangeDirectConfirmed:
+      name: luxchange.direct_confirmed
+      title: Reserva Luxchange Direct confirmada (REQ-065, REQ-097)
+      description: |
+        Gravado no commit de create_direct, com dedup_key luxchange.direct_confirmed:<booking_id>.
+        O fechamento de Requests concorrentes usa luxchange.request_closed. O webhook e a conciliação
+        continuam restritos aos efeitos financeiros.
+      contentType: application/json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/OutboxEnvelope'
+          - type: object
+            properties:
+              type:
+                const: luxchange.direct_confirmed
+              payload:
+                $ref: '#/components/schemas/LuxchangeDirectConfirmedPayload'
     OutboxEvent:
       name: OutboxEvent
       title: Envelope de evento do outbox
@@ -404,6 +423,16 @@ components:
       payload:
         $ref: '#/components/schemas/OutboxEnvelope'
   schemas:
+    LuxchangeDirectConfirmedPayload:
+      type: object
+      additionalProperties: false
+      required: [booking_id, party_id, second_home_id, checkin, checkout]
+      properties:
+        booking_id: { type: string, format: uuid }
+        party_id: { type: string, format: uuid }
+        second_home_id: { type: string, format: uuid }
+        checkin: { type: string, format: date }
+        checkout: { type: string, format: date }
     InitialDrawScheduledPayload:
       type: object
       additionalProperties: false

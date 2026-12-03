@@ -93,6 +93,12 @@ export function createFakePaymentGateway(options: FakeGatewayOptions): FakePayme
       return { ...charge };
     },
 
+    async findChargeByKey(idempotencyKey) {
+      reachable();
+      const charge = charges.get(idempotencyKey);
+      return charge === undefined ? null : { ...charge };
+    },
+
     async getCharge(providerPaymentId) {
       reachable();
       const charge = byReference.get(providerPaymentId);

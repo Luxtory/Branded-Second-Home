@@ -934,3 +934,41 @@ expressas do fundador.
    bloqueia a reversão na presença de desfechos W22, reservas `luxchange_request`, transições de aceite ou recusa,
    ou K7 ativa. Se o banco bloquear o `down`, preservar os registros e tratar o incidente a partir do schema
    vigente.
+
+## Preparar a W23 em produção (Luxchange Direct)
+
+O checkpoint C4 valida a entrega técnica com as capabilities fechadas. O merge em `main` inicia os jobs `migrate` e
+`deploy` da CI. A publicação fechada e a ativação da operação real exigem autorizações expressas e separadas do
+fundador. Nada a ativar: a migration 75 (`20261129175502_luxchange_direct_integrity`) acrescenta o vínculo
+`direct_intent` ao pagamento, o canal de reserva `luxchange_direct` com leitura RLS pela party, a completude do
+`create_direct` e as invariantes do Direct. K4 `credits`, K5 `payments` e K7 `luxchange_exchange` seguem sem linha.
+
+1. **Antes de uma publicação autorizada (só leitura).** Conferir o SHA aprovado do PR #114 e os cinco gates da CI
+   nesse SHA. Na base da W22, conferir 74 migrations, última `20261128024452`, nenhuma linha em
+   `app.capability_activation` e zero ocorrências em `app.luxchange_invariant_breaches()`,
+   `app.credit_invariant_breaches()`, `app.booking_invariant_breaches()` e `app.billing_invariant_breaches()`.
+   Registrar as contagens de pagamentos, reservas, Requests, lotes, lançamentos, snapshots, Fees e estornos para a
+   comparação posterior. Registrar o estado de D2 na decisão do fundador.
+2. **Após a publicação fechada (só leitura).** Conferir o SHA em Production e em `/v1/version`, `/v1/health`, 75
+   migrations com a última `20261129175502`, nenhuma linha de capability, as mesmas contagens e as quatro invariantes
+   em zero. Conferir também `SELECT count(*) FROM app.payment WHERE direct_intent IS NOT NULL` = 0 e nenhuma reserva
+   com `channel = 'luxchange_direct'`. As rotas `POST /v1/luxchange/direct/preview`, `…/direct/fee-payment` e
+   `/v1/luxchange/direct` recusam sem efeito: 403 de outra origem e 401 sem sessão. Com sessão, prévia e pagamento
+   recusam antes do PSP, com 422 `ERR_PARAMETER_MISSING` enquanto os limites `LUXCHANGE_REQUEST_*` não existirem, ou
+   503 `ERR_UNAVAILABLE` pelas chaves fechadas. A confirmação sem tentativa responde 404. A revisão em
+   `/titular/luxchange/direct/revisao` mostra o aviso de indisponibilidade.
+3. **Limites de taxa.** O Direct reutiliza a cota da Request (W21): superfície de leitura na prévia e de envio no
+   pagamento da Taxa, com as mesmas variáveis `LUXCHANGE_REQUEST_*` e namespaces. Não há variável nova.
+4. **Diagnóstico de desfecho.** Correlacionar a operação `create_direct`, a reserva `luxchange_direct` da party, as
+   ocupações por noite, o snapshot, o consumo FEFO, a Fee, o settlement e o pagamento com `direct_intent`. Uma
+   Request concorrente encerrada pelo Direct mostra, no mesmo commit, liberação da Garantia, reversão da Fee e a
+   obrigação de estorno, executado no PSP depois do commit. Pagamento aprovado sem desfecho segue a conciliação da W19 após `PAYMENT_OUTCOME_GRACE_SECONDS`. Uma tentativa sem
+   registro no PSP permanece `pending`, sem nova cobrança: a conciliação consulta a chave original. `pending` no
+   estorno significa devolução em processamento. Usar a mesma `Idempotency-Key` se o resultado estiver incerto.
+5. **Antes de ativar.** Cumprir os gates das W21 e W22, com D2 de restauração testada, PSP real contratado com
+   aprovação validada na fonte e distinção entre ausência definitiva da cobrança e resposta atrasada. Exigir também
+   PRL e parâmetros versionados, política `luxchange_direct` publicada, limites Upstash verificados, a decisão sobre
+   a P-11 (cancelamento comercial) e uma migration de ativação autorizada.
+6. **Reversão.** Planejar e autorizar qualquer rollback separadamente, na ordem 75 → 74. O `down` da 75 recusa com
+   pagamento que tenha `direct_intent` (inclusive `pending` ou `failed`) ou com reserva `luxchange_direct`. Se o
+   banco bloquear o `down`, preservar os registros e tratar o incidente a partir do schema vigente.

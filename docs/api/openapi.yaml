@@ -2126,6 +2126,210 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
 
+  /luxchange/direct/preview:
+    post:
+      tags: [luxchange]
+      summary: Revisa a estadia Direct
+      description: |
+        Leitura sem reserva de capacidade ou Créditos (REQ-065). Exige representação, Membership elegível, disponibilidade integral no Inventário Luxtory e termos econômicos completos. A faixa de 1 a 366 noites é técnica, com saída exclusiva.
+      operationId: previewLuxchangeDirect
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LuxchangeDirectPeriod'
+      responses:
+        '200':
+          description: Revisão ou estado atual da tentativa
+          headers:
+            x-correlation-id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LuxchangeDirectReview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          description: Corpo superior ao limite da rota
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Tipo de conteúdo não suportado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Recusa de negócio de elegibilidade, capacidade, Créditos ou termos econômicos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Limite da superfície excedido
+          headers:
+            retry-after:
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /luxchange/direct/fee-payment:
+    post:
+      tags: [luxchange, billing]
+      summary: Inicia ou consulta a mesma tentativa Direct
+      description: |
+        Revalida a revisão aceita antes da primeira chamada ao PSP. Repita chave e corpo para consultar o estado ou recuperar o resultado persistido. Pagamento pendente segue em processamento. Revisão divergente antes da cobrança ou conteúdo diferente na mesma chave retorna 409.
+      operationId: payLuxchangeDirectFee
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LuxchangeDirectAttemptInput'
+      responses:
+        '200':
+          description: Revisão ou estado atual da tentativa
+          headers:
+            x-correlation-id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LuxchangeDirectAttempt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          description: Corpo superior ao limite da rota
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Tipo de conteúdo não suportado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Recusa de negócio de elegibilidade, capacidade, Créditos ou termos econômicos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Limite da superfície excedido
+          headers:
+            retry-after:
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /luxchange/direct:
+    post:
+      tags: [luxchange, billing]
+      summary: Confirma a reserva Direct
+      description: |
+        Usa a mesma chave e o mesmo corpo do pagamento. Apenas a confirmação com commit devolve booking_id. Pagamento pendente continua em processamento. Recusa definitiva após aprovação aciona a conciliação existente; o estado do estorno segue a evidência do PSP.
+      operationId: confirmLuxchangeDirect
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LuxchangeDirectAttemptInput'
+      responses:
+        '200':
+          description: Revisão ou estado atual da tentativa
+          headers:
+            x-correlation-id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LuxchangeDirectAttempt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          description: Corpo superior ao limite da rota
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Tipo de conteúdo não suportado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Recusa de negócio de elegibilidade, capacidade, Créditos ou termos econômicos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
   /luxchange/requests/preview:
     post:
       tags: [luxchange]
@@ -3920,6 +4124,7 @@ components:
         - ERR_GUEST_RULES_CHANGED
         - ERR_DEPOSIT_TERMS_CHANGED
         - ERR_REQUEST_TERMS_CHANGED
+        - ERR_DIRECT_TERMS_CHANGED
 
     BrandPartnerContactRequest:
       type: object
@@ -6282,6 +6487,105 @@ components:
         created_at:
           type: string
           format: date-time
+    LuxchangeDirectPeriod:
+      type: object
+      additionalProperties: false
+      required: [party_id, second_home_id, checkin, checkout]
+      properties:
+        party_id: { type: string, format: uuid }
+        second_home_id: { type: string, format: uuid }
+        checkin: { type: string, format: date }
+        checkout: { type: string, format: date }
+    LuxchangeDirectReview:
+      type: object
+      additionalProperties: false
+      required: [revision, fee_amount_minor, fee_currency]
+      properties:
+        revision:
+          type: object
+          additionalProperties: false
+          required: [version, second_home_id, checkin, checkout, credits, policy_id, parameter_ids, prl_ids]
+          properties:
+            version: { const: 1 }
+            second_home_id: { type: string, format: uuid }
+            checkin: { type: string, format: date }
+            checkout: { type: string, format: date }
+            credits: { type: string, pattern: '^(0|[1-9][0-9]{0,14})([.][0-9]{0,11}[1-9])?$' }
+            policy_id: { type: string, format: uuid }
+            parameter_ids:
+              type: object
+              additionalProperties: false
+              required: [credit_multiplier, luxchange_fee_minimum, luxchange_fee_rate]
+              properties:
+                credit_multiplier: { type: string, format: uuid }
+                luxchange_fee_minimum: { type: string, format: uuid }
+                luxchange_fee_rate: { type: string, format: uuid }
+            prl_ids:
+              description: Uma versão por noite, em ordem cronológica, inclusive quando uma versão cobre várias noites.
+              type: array
+              minItems: 1
+              maxItems: 366
+              items: { type: string, format: uuid }
+        fee_amount_minor: { type: string, pattern: '^[1-9][0-9]{0,14}$' }
+        fee_currency: { const: BRL }
+    LuxchangeDirectAttemptInput:
+      type: object
+      additionalProperties: false
+      required: [party_id, review]
+      properties:
+        party_id: { type: string, format: uuid }
+        review:
+          $ref: '#/components/schemas/LuxchangeDirectReview'
+    LuxchangeDirectAttempt:
+      type: object
+      additionalProperties: false
+      required: [payment_id, payment_state, state]
+      oneOf:
+        - properties:
+            state: { const: payment_pending }
+            payment_state: { const: pending }
+            booking_id: false
+            recovery: false
+            code: false
+        - properties:
+            state: { const: awaiting_confirmation }
+            payment_state: { const: approved }
+            booking_id: false
+            recovery: false
+            code: false
+        - properties:
+            state: { const: payment_failed }
+            payment_state: { const: failed }
+            booking_id: false
+            recovery: false
+            code: false
+        - properties:
+            state: { const: confirmed }
+            payment_state: { const: approved }
+            booking_id: true
+            recovery: false
+            code: false
+          required: [booking_id]
+        - properties:
+            state: { const: financial_recovery }
+            payment_state: { const: approved }
+            booking_id: false
+            recovery: true
+          required: [recovery]
+      properties:
+        payment_id: { type: string, format: uuid }
+        payment_state: { enum: [pending, approved, failed] }
+        state:
+          enum: [payment_pending, awaiting_confirmation, payment_failed, confirmed, financial_recovery]
+        booking_id:
+          type: string
+          format: uuid
+          description: Presente somente quando state é confirmed e a reserva foi gravada.
+        recovery:
+          description: Presente somente em financial_recovery. requested indica que o pagamento ainda aguarda o registro da obrigação.
+          enum: [requested, pending, succeeded, failed]
+        code:
+          $ref: '#/components/schemas/ErrorCode'
     Error:
       type: object
       required: [code, message]

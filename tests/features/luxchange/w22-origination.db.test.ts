@@ -1,10 +1,10 @@
+import { debitWithDirect, publishDirectPolicy } from './direct-support';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { activate, openOperation } from '../booking/lifecycle-support';
 import {
   creditsHarness,
   insertEntry,
   lotRow,
-  move,
   publishValidity,
   TEST_VALIDITY_MONTHS,
 } from '../credits/credits-support';
@@ -385,17 +385,11 @@ describe('W22 E1 — originação do aceite [PD-012][REQ-064][INV-6][TECH-044]',
   it('preserva no ledger o consumo próprio de create_direct e a recusa para terceiros', async () => {
     const titular = await newRequester(f);
     const lotId = await fundRequestCredits(f, titular, '500');
-    const debit = {
-      lotId,
-      movement: 'consume',
-      from: 'available',
-      to: 'consumed',
-      quantity: '100',
-    };
-    await expect(
-      move(f.c, 'create_direct', { kind: 'titular', titular: f.holder }, [debit]),
-    ).rejects.toMatchObject(violation('credit_entry_mechanism'));
-    await move(f.c, 'create_direct', { kind: 'titular', titular }, [debit]);
+    await publishDirectPolicy(f);
+    await expect(debitWithDirect(f, f.holder, lotId, '100')).rejects.toMatchObject(
+      violation('credit_entry_mechanism'),
+    );
+    await debitWithDirect(f, titular, lotId, '100');
     expect(await lotRow(pool(), lotId)).toMatchObject({ available: '400', consumed: '100' });
   });
 });

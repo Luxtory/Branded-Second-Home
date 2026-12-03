@@ -1,9 +1,10 @@
+import { chargeDirect, commitDirect, debitWithDirect, inventoryNights, payDirect, prepareDirect, publishDirectPolicy } from '../features/luxchange/direct-support';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rejectionForConstraint } from '@/features/platform/domain/errors';
 import { waitForLockWaiter } from '../support/platform-fixtures';
-import { activate, asOperation, connect, openOperation } from '../features/booking/lifecycle-support';
+import { activate, asOperation, connect } from '../features/booking/lifecycle-support';
 import { asUser } from '../features/calendar/luxtory-selection-support';
 import {
   TEST_VALIDITY_MONTHS,
@@ -57,6 +58,7 @@ describe('W17 — Créditos no banco (ADR-0033)', () => {
     other = await secondTitular(c);
     f = await requestFixture(c);
     await activate(c.h, 'luxchange_deposit');
+    await publishDirectPolicy(f);
   }, 240_000);
   afterAll(async () => {
     await c?.h.close();
@@ -258,9 +260,7 @@ describe('W17 — Créditos no banco (ADR-0033)', () => {
       ).catch((e: unknown) => e);
       expect(error).toEqual(constraint('credits_parent_exceeded'));
       expect(rejectionForConstraint('credits_parent_exceeded')).toBe('ERR_CREDITS_INSUFFICIENT');
-      const [consumed] = await move(c, 'create_direct', { kind: 'titular', titular: party }, [
-        { lotId, movement: 'consume', from: 'available', to: 'consumed', quantity: '6' },
-      ]);
+      const consumed = await debitWithDirect(f, party, lotId, '6');
       await move(c, 'reverse_credit', admin(), [
         { lotId, movement: 'reverse', from: 'consumed', to: 'available', quantity: '6', parent: consumed, basis: 'Correção' },
       ]);
@@ -272,12 +272,9 @@ describe('W17 — Créditos no banco (ADR-0033)', () => {
     });
 
     it('gasto acima do disponível falha [INV-6]', async () => {
-      const lotId = await originate(c, '10');
-      await expect(
-        move(c, 'create_direct', titular(), [
-          { lotId, movement: 'consume', from: 'available', to: 'consumed', quantity: '10.01' },
-        ]),
-      ).rejects.toEqual(constraint('credits_available_nonnegative'));
+      const party = await newRequester(f);
+      const lotId = await originate(c, '10', { titular: party });
+      await expect(debitWithDirect(f, party, lotId, '10.01', { required: '10' })).rejects.toEqual(constraint('credits_available_nonnegative'));
     });
 
     it.each([
@@ -285,21 +282,22 @@ describe('W17 — Créditos no banco (ADR-0033)', () => {
       ['consumo direto de outra party', 'create_direct', 'other', 'consume'],
       ['Garantia fora do envio de Request', 'create_direct', 'self', 'hold'],
       ['consumo direto fora do Direct', 'send_request', 'self', 'consume'],
-    ])('recusa %s [INV-6]', async (_label, command, who, movement) => {
+    ] as const)('recusa %s [INV-6]', async (_label, command, who, movement) => {
       const lotId = await originate(c, '10');
       const actor = who === 'other' ? { kind: 'titular' as const, titular: other } : titular();
       await expect(
-        move(c, command, actor, [
-          { lotId, movement, from: 'available', to: movement === 'hold' ? 'held' : 'consumed', quantity: '1' },
-        ]),
+        command === 'create_direct'
+          ? debitWithDirect(f, actor.titular, lotId, '1', { movement })
+          : move(c, command, actor, [
+            { lotId, movement, from: 'available', to: movement === 'hold' ? 'held' : 'consumed', quantity: '1' },
+          ]),
       ).rejects.toEqual(constraint('credit_entry_mechanism'));
     });
 
     it('reversão exige Admin ativo e base registrada', async () => {
-      const lotId = await originate(c, '10');
-      const [consumed] = await move(c, 'create_direct', titular(), [
-        { lotId, movement: 'consume', from: 'available', to: 'consumed', quantity: '2' },
-      ]);
+      const party = await newRequester(f);
+      const lotId = await originate(c, '10', { titular: party });
+      const consumed = await debitWithDirect(f, party, lotId, '2');
       await expect(
         move(c, 'reverse_credit', titular(), [
           { lotId, movement: 'reverse', from: 'consumed', to: 'available', quantity: '1', parent: consumed, basis: 'x' },
@@ -343,9 +341,7 @@ describe('W17 — Créditos no banco (ADR-0033)', () => {
       const before = await lotRow(c.h.database.pool, lotId);
       expect(before.expires_at.getTime()).toBeLessThan(Date.now());
       await expect(
-        move(c, 'create_direct', titular(), [
-          { lotId, movement: 'consume', from: 'available', to: 'consumed', quantity: '1' },
-        ]),
+        debitWithDirect(f, c.titular, lotId, '1'),
       ).rejects.toEqual(constraint('credits_lot_expired'));
       await move(c, 'expire_credit_lots', { kind: 'system' }, [
         { lotId, movement: 'expire', from: 'available', to: 'expired', quantity: '10' },
@@ -359,9 +355,7 @@ describe('W17 — Créditos no banco (ADR-0033)', () => {
       const party = await secondTitular(c);
       const lotId = await originate(c, '10', { titular: party });
       const request = await sendGuaranteedRequest(f, lotId, '3', party);
-      const [consumed] = await move(c, 'create_direct', { kind: 'titular', titular: party }, [
-        { lotId, movement: 'consume', from: 'available', to: 'consumed', quantity: '4' },
-      ]);
+      const consumed = await debitWithDirect(f, party, lotId, '4');
       await ageLot(c.h, lotId, monthsAgo(TEST_VALIDITY_MONTHS, 6));
       await expect(
         move(c, 'reverse_credit', admin(), [
@@ -382,10 +376,9 @@ describe('W17 — Créditos no banco (ADR-0033)', () => {
     });
 
     it('antes do vencimento, reversão para expired é recusada', async () => {
-      const lotId = await originate(c, '10');
-      const [consumed] = await move(c, 'create_direct', titular(), [
-        { lotId, movement: 'consume', from: 'available', to: 'consumed', quantity: '4' },
-      ]);
+      const party = await newRequester(f);
+      const lotId = await originate(c, '10', { titular: party });
+      const consumed = await debitWithDirect(f, party, lotId, '4');
       await expect(
         move(c, 'reverse_credit', admin(), [
           { lotId, movement: 'reverse', from: 'consumed', to: 'expired', quantity: '4', parent: consumed, basis: 'x' },
@@ -401,23 +394,16 @@ describe('W17 — Créditos no banco (ADR-0033)', () => {
       const lapsing = await originate(c, '5', { titular: party });
       const before = await lotRow(c.h.database.pool, valid);
       await suspend(c, party.partyId);
-      const actor = { kind: 'titular' as const, titular: party };
-      const error = await move(c, 'create_direct', actor, [
-        { lotId: valid, movement: 'consume', from: 'available', to: 'consumed', quantity: '1' },
-      ]).catch((e: unknown) => e);
+      const error = await debitWithDirect(f, party, valid, '1').catch((e: unknown) => e);
       expect(error).toEqual(constraint('credit_membership_ineligible'));
       expect(rejectionForConstraint('credit_membership_ineligible')).toBe('ERR_MEMBERSHIP_INELIGIBLE');
       // Validade corre durante a suspensão: um dos lotes vence.
       await ageLot(c.h, lapsing, monthsAgo(TEST_VALIDITY_MONTHS, 6));
       await reactivate(c, party.partyId);
       expect((await lotRow(c.h.database.pool, valid)).expires_at).toEqual(before.expires_at);
-      await move(c, 'create_direct', actor, [
-        { lotId: valid, movement: 'consume', from: 'available', to: 'consumed', quantity: '1' },
-      ]);
+      await debitWithDirect(f, party, valid, '1');
       await expect(
-        move(c, 'create_direct', actor, [
-          { lotId: lapsing, movement: 'consume', from: 'available', to: 'consumed', quantity: '1' },
-        ]),
+        debitWithDirect(f, party, lapsing, '1'),
       ).rejects.toEqual(constraint('credits_lot_expired'));
       await move(c, 'expire_credit_lots', { kind: 'system' }, [
         { lotId: lapsing, movement: 'expire', from: 'available', to: 'expired', quantity: '5' },
@@ -427,28 +413,29 @@ describe('W17 — Créditos no banco (ADR-0033)', () => {
 
   describe('concorrência [CONC-8]', () => {
     it('dois gastos sobre os mesmos Créditos: exatamente um confirma', async () => {
-      const lotId = await originate(c, '10');
+      const party = await newRequester(f);
+      const lotId = await originate(c, '10', { titular: party });
+      const nights = await inventoryNights(f, [70n]);
+      const otherNights = await inventoryNights(f, [70n]);
+      const payment = await payDirect(f, party, nights);
+      const retryPayment = await payDirect(f, party, otherNights);
       const first = await connect(c.h.database.appUrl);
       const second = await connect(c.h.database.appUrl);
       try {
         await first.query('BEGIN');
         await second.query('BEGIN');
-        const op1 = await openOperation(first, 'create_direct', titular());
-        const op2 = await openOperation(second, 'create_direct', titular());
-        await insertEntry(first, op1, { lotId, movement: 'consume', from: 'available', to: 'consumed', quantity: '7' });
-        const racing = insertEntry(second, op2, {
-          lotId,
-          movement: 'consume',
-          from: 'available',
-          to: 'consumed',
-          quantity: '7',
-        }).then(
+        const firstDirect = await prepareDirect(first, party, f.holder.homeId, nights, payment.key);
+        await insertEntry(first, firstDirect.op, { lotId, movement: 'consume', from: 'available', to: 'consumed', quantity: '7' });
+        await chargeDirect(first, firstDirect.op, payment);
+        const racing = prepareDirect(second, party, f.holder.homeId, otherNights, retryPayment.key)
+          .then(({ op }) => insertEntry(second, op, {
+            lotId, movement: 'consume', from: 'available', to: 'consumed', quantity: '7',
+          })).then(
           () => ({ ok: true as const }),
           (error: unknown) => ({ ok: false as const, error }),
         );
         await waitForLockWaiter(c.h.database.pool);
-        await first.query(`UPDATE app.operation SET state = 'committed' WHERE id = $1`, [op1]);
-        await first.query('COMMIT');
+        await commitDirect(first, firstDirect.op);
         const outcome = await racing;
         expect(outcome).toEqual({ ok: false, error: constraint('credits_available_nonnegative') });
         await second.query('ROLLBACK');

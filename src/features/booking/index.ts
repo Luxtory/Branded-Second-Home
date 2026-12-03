@@ -14,3 +14,5 @@ export {
 // W20 (ADR-0036 §1): cessão da reserva de uso próprio Co-Owner pelo depósito Luxchange, na transação do luxchange.
 export type { CedableBooking, OwnUseCessionPort } from './application/own-use-cession';
 export { createPostgresOwnUseCession as createOwnUseCessionPort } from './infrastructure/postgres-own-use-cession';
+
+export { openDirectBooking } from './infrastructure/postgres-direct-booking';
