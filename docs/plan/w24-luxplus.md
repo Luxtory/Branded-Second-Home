@@ -2,6 +2,9 @@
 
 **Status:** C0b documental consolidado em 2026-12-03. D1–D3 aguardam ratificação do fundador; E1 aguarda autorização
 expressa. Nenhuma migration, código, contrato ou teste alterado neste C0b.
+**Atualização E1 (C1, 2026-12-03):** D1, D2 e D3 ratificados pelo fundador, que autorizou exclusivamente a E1. Migration
+`20261203182031_luxplus_integrity.sql` (76ª) e provas `tests/migrations/luxplus.db.test.ts` em PostgreSQL descartável;
+hipótese Luxplus × Request provada sem encerrar Requests (§4). E2–E4 aguardam autorização expressa; Production intocada.
 **Base:** `main` `d3039f364a0bc38a149758e965515af156721466` (W23 publicada pelo #114; CI `47137058181`), 75 migrations
 em Production (última `20261129175502`), capabilities fechadas e nenhuma operação econômica real.
 **Rastreabilidade:** [roadmap W24](implementation-waves.md#wave-24--luxplus), `01` §19, §25 (BR-180, BR-182,
