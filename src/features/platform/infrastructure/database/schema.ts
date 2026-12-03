@@ -877,6 +877,7 @@ export interface AppPayment {
   direct_intent: Json | null;
   id: string;
   idempotency_key: string;
+  luxplus_intent: Json | null;
   payer_party_id: string;
   provider: string;
   provider_payment_id: string | null;
@@ -1025,6 +1026,7 @@ export interface AppSettlement {
   id: string;
   kind: string;
   operation_id: string;
+  payment_id: string | null;
 }
 
 export interface AppSpe {

@@ -42,7 +42,8 @@ export type Capability =
   | 'credits'
   | 'payments'
   | 'luxchange_deposit'
-  | 'luxchange_exchange';
+  | 'luxchange_exchange'
+  | 'luxplus';
 
 export interface BookingRow {
   readonly id: string;
