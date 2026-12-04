@@ -43,6 +43,13 @@ export const economicParametersMessages = {
       about: 'Só registro: não gera cobrança, renovação, faturamento nem plano.',
       ref: 'BR-141',
     },
+    luxplus_discount_rate: {
+      name: 'Desconto do Luxplus',
+      unit: 'Percentual sobre o PRL do período',
+      about:
+        'Preço Luxplus = PRL do período × (1 − desconto), arredondado uma vez. Zero publicado = preço igual ao PRL.',
+      ref: '01 §25 · BR-243 · BR-244',
+    },
   } satisfies Record<
     EconomicParameterKey,
     { name: string; unit: string; about: string; ref: string }
@@ -78,6 +85,8 @@ export const economicParametersMessages = {
       decimalHint: 'Número positivo, até 6 casas decimais (ex.: 2,5).',
       fraction: 'Percentual (%)',
       fractionHint: 'Percentual positivo até 100, com até 4 casas decimais (ex.: 2,5).',
+      discount: 'Desconto (%)',
+      discountHint: 'Percentual de 0 a menos de 100, com até 4 casas decimais. 0 = sem desconto.',
       money: 'Valor (R$)',
       moneyHint:
         'Valor em reais com até 2 casas (ex.: 1.234,56). Mais casas são recusadas, nunca arredondadas.',
@@ -86,6 +95,7 @@ export const economicParametersMessages = {
       hours: 'Horas',
       hoursHint: 'Número inteiro positivo de horas.',
       error: 'Informe um valor positivo no formato indicado.',
+      discountError: 'Informe um percentual de 0 a menos de 100 no formato indicado.',
     },
     effective_from: 'Início da vigência (opcional)',
     effectiveFromHint: 'Em UTC. Em branco: vale a partir da confirmação.',

@@ -23,7 +23,7 @@ export type ReconcilePaymentResult = {
 
 /**
  * Command de sistema `reconciliation` (TECH-090, TECH-101; ADR-0035 §9): registra o estorno de um pagamento aprovado
- * que ficou sem desfecho (nenhum Fee vinculado) ou cujo estorno da reversão falhou. Revalida sob a trava do pagamento
+ * que ficou sem desfecho (nenhum Fee vinculado nem compra Luxplus apurada) ou cujo estorno da reversão falhou. Revalida sob a trava do pagamento
  * (classe 8): vinculado sem reversão, sem saldo estornável ou não aprovado → `ERR_STATE_TRANSITION`.
  */
 export function createReconcilePaymentHandler<Tx>(
@@ -36,7 +36,10 @@ export function createReconcilePaymentHandler<Tx>(
       locks.claim('payment', [input.payment_id]);
       const payment = await deps.store.lockPayment(tx, input.payment_id);
       if (payment === null) throw new CommandRejection('ERR_NOT_FOUND');
-      const unbound = payment.feeCharge === null || payment.feeCharge.reversed;
+      // Two legitimate links (W24): an unreversed Fee (Request/Direct) or the Luxplus settlement of the purchase.
+      const unbound =
+        (payment.feeCharge === null || payment.feeCharge.reversed) &&
+        payment.luxplusSettlement === null;
       const remaining = refundableMinor(payment.amountMinor, payment.refunds);
       if (payment.state !== 'approved' || !unbound || remaining < 1n)
         throw new CommandRejection('ERR_STATE_TRANSITION');

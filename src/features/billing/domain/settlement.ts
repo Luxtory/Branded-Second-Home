@@ -22,8 +22,11 @@ export type SettlementKind = (typeof SETTLEMENT_GROUPS)[SettlementGroup][number]
 
 export const SETTLEMENT_KINDS: readonly SettlementKind[] = Object.values(SETTLEMENT_GROUPS).flat();
 
-/** Categorias graváveis nesta wave: só o Luxchange Fee (BR-352: as demais não têm valor nem beneficiário definidos). */
-export const ENABLED_SETTLEMENT_KINDS: readonly SettlementKind[] = ['luxchange_fee'];
+/**
+ * Categorias graváveis: o Luxchange Fee e, desde a W24, a compra Luxplus (receita Luxtory vinculada ao pagamento). As demais
+ * não têm valor nem beneficiário definidos (BR-352).
+ */
+export const ENABLED_SETTLEMENT_KINDS: readonly SettlementKind[] = ['luxchange_fee', 'luxplus'];
 
 export function settlementGroup(kind: SettlementKind): SettlementGroup {
   const entry = Object.entries(SETTLEMENT_GROUPS).find(([, kinds]) =>

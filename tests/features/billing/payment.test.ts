@@ -67,7 +67,8 @@ describe('settlement por categoria (TECH-083, REQ-094)', () => {
     expect(settlementGroup('titular_net')).toBe('third_party_obligations');
     expect(SETTLEMENT_GROUPS.luxtory_revenue).not.toContain('brand_partner_obligation');
     expect(SETTLEMENT_GROUPS.luxtory_revenue).not.toContain('investor_margin');
-    expect(ENABLED_SETTLEMENT_KINDS).toEqual(['luxchange_fee']);
+    // W24: a compra Luxplus apura receita Luxtory vinculada ao pagamento; as demais seguem fechadas (BR-352).
+    expect(ENABLED_SETTLEMENT_KINDS).toEqual(['luxchange_fee', 'luxplus']);
   });
 
   it('[REQ-094] o relatório lista toda categoria, por moeda, sem total por grupo nem total geral', () => {

@@ -24,6 +24,8 @@ export type {
   BillingStore,
   DirectBillingStore,
   DirectPaymentAttempt,
+  LuxplusBillingStore,
+  LuxplusPaymentAttempt,
   GatewayCharge,
   GatewayEvent,
   GatewayRefund,
@@ -50,6 +52,7 @@ export {
   type BillingContext,
   type FeeQuote,
 } from './application/fee';
+export { recordLuxplusSettlement } from './application/luxplus';
 export { processRefund } from './application/refunds';
 export { handlePaymentWebhook, type WebhookOutcome } from './application/webhook';
 export {
@@ -73,3 +76,4 @@ export {
   validDirectPeriod,
   type DirectIntent,
 } from './domain/direct-intent';
+export { luxplusIntent, sameLuxplusIntent, type LuxplusIntent } from './domain/luxplus-intent';

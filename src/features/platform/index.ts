@@ -26,6 +26,7 @@ export {
   CLOSED_CAPABILITIES,
   PRIVILEGE_REFUSALS,
   ERROR_CODES,
+  rejectionForConstraint,
   type ErrorCode,
   type RejectionCode,
 } from './domain/errors';

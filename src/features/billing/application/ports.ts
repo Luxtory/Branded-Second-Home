@@ -1,5 +1,6 @@
 import type { RejectionCode } from '@/features/platform';
 import type { DirectIntent } from '../domain/direct-intent';
+import type { LuxplusIntent } from '../domain/luxplus-intent';
 import type { PaymentPurpose, PaymentState, RefundState } from '../domain/payment';
 import type { SettlementKind, SettlementTotal } from '../domain/settlement';
 
@@ -69,6 +70,7 @@ export interface PaymentRecord {
   readonly requestHash: string;
   readonly idempotencyKey?: string;
   readonly directIntent?: DirectIntent | null;
+  readonly luxplusIntent?: LuxplusIntent | null;
   readonly state: PaymentState;
 }
 
@@ -89,6 +91,8 @@ export interface LockedPayment extends PaymentRecord {
     readonly reversed: boolean;
     readonly settled: boolean;
   } | null;
+  /** Settlement `luxplus` da compra que este pagamento apurou (W24): o desfecho do pagamento Luxplus. */
+  readonly luxplusSettlement: { readonly id: string } | null;
   readonly refunds: readonly { readonly state: RefundState; readonly amountMinor: bigint }[];
 }
 
@@ -111,6 +115,7 @@ export interface PaymentDraft {
   readonly idempotencyKey: string;
   readonly requestHash: string;
   readonly directIntent?: DirectIntent;
+  readonly luxplusIntent?: LuxplusIntent;
 }
 
 export interface ReconciliationSummary {
@@ -182,6 +187,8 @@ export interface BillingStore<Tx> {
       readonly amountMinor: bigint;
       readonly currency: string;
       readonly feeChargeId: string | null;
+      /** Só o settlement `luxplus` (W24): o pagamento que ele apura. */
+      readonly paymentId?: string;
     },
   ): Promise<string>;
 
@@ -202,6 +209,13 @@ export interface DirectPaymentAttempt {
 
 export interface DirectBillingStore<Tx> extends BillingStore<Tx> {
   findDirectAttempt(userId: string, idempotencyKey: string): Promise<DirectPaymentAttempt | null>;
+}
+
+/** Tentativa Luxplus (W24): mesma projeção da tentativa Direct, com a reserva confirmada pelo settlement. */
+export type LuxplusPaymentAttempt = DirectPaymentAttempt;
+
+export interface LuxplusBillingStore<Tx> extends BillingStore<Tx> {
+  findLuxplusAttempt(userId: string, idempotencyKey: string): Promise<LuxplusPaymentAttempt | null>;
 }
 
 export interface PaymentUpdate {

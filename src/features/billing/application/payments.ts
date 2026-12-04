@@ -1,6 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { LogPort } from '@/features/platform';
 import { canonicalIntent, sameDirectIntent, type DirectIntent } from '../domain/direct-intent';
+import {
+  canonicalLuxplusIntent,
+  sameLuxplusIntent,
+  type LuxplusIntent,
+} from '../domain/luxplus-intent';
 import { advancePayment, type PaymentPurpose } from '../domain/payment';
 import {
   PaymentRejection,
@@ -27,6 +32,8 @@ export interface PaymentRequest {
   readonly currency: 'BRL';
   readonly idempotencyKey: string;
   readonly directIntent?: DirectIntent;
+  /** W24: intenção Luxplus imutável, exclusiva da finalidade `luxplus`. */
+  readonly luxplusIntent?: LuxplusIntent;
 }
 
 export interface PaymentDependencies<Tx> {
@@ -48,12 +55,23 @@ function paymentHash(request: PaymentRequest): string {
         ...(request.directIntent === undefined
           ? []
           : [request.actorUserId, request.idempotencyKey, canonicalIntent(request.directIntent)]),
+        ...(request.luxplusIntent === undefined
+          ? []
+          : [
+              request.actorUserId,
+              request.idempotencyKey,
+              canonicalLuxplusIntent(request.luxplusIntent),
+            ]),
       ]),
     )
     .digest('hex');
 }
 
 const errorName = (error: unknown) => (error instanceof Error ? error.name : 'UnknownError');
+
+/** Tentativa com intenção (Direct, Luxplus): retomada pela chave do usuário e consulta ao PSP pela chave local. */
+const intentBound = (request: Pick<PaymentRequest, 'directIntent' | 'luxplusIntent'>) =>
+  request.directIntent !== undefined || request.luxplusIntent !== undefined;
 
 /**
  * Etapas 1–3 do TECH-080 (ADR-0035 §1): grava `payment(pending)` antes de qualquer chamada ao PSP e só então cobra, com
@@ -65,10 +83,7 @@ export async function initiatePayment<Tx>(
   request: PaymentRequest,
   validateNew?: (tx: Tx) => Promise<void>,
 ): Promise<PaymentRecord> {
-  if (
-    deps.gateway === null ||
-    (request.directIntent !== undefined && deps.gateway.findChargeByKey === undefined)
-  )
+  if (deps.gateway === null || (intentBound(request) && deps.gateway.findChargeByKey === undefined))
     throw new PaymentsUnavailableError();
   if (
     !IDEMPOTENCY_KEY.test(request.idempotencyKey) ||
@@ -90,17 +105,19 @@ export async function initiatePayment<Tx>(
       idempotencyKey: request.idempotencyKey,
       requestHash,
       ...(request.directIntent === undefined ? {} : { directIntent: request.directIntent }),
+      ...(request.luxplusIntent === undefined ? {} : { luxplusIntent: request.luxplusIntent }),
     },
     validateNew,
   );
   if (
     payment.requestHash !== requestHash ||
     (request.directIntent !== undefined &&
-      !sameDirectIntent(payment.directIntent, request.directIntent))
+      !sameDirectIntent(payment.directIntent, request.directIntent)) ||
+    (request.luxplusIntent !== undefined &&
+      !sameLuxplusIntent(payment.luxplusIntent, request.luxplusIntent))
   )
     throw new PaymentRejection('ERR_IDEMPOTENCY_CONFLICT');
-  if (payment.state !== 'pending' || (request.directIntent !== undefined && payment.id !== id))
-    return payment;
+  if (payment.state !== 'pending' || (intentBound(request) && payment.id !== id)) return payment;
   return chargeAtProvider(deps, deps.gateway, payment);
 }
 
@@ -159,7 +176,8 @@ export async function refreshPayment<Tx>(
   if (payment.provider !== deps.gateway.provider)
     throw new ProviderReferenceMismatchError(paymentId);
   if (payment.providerPaymentId === null) {
-    if (payment.directIntent == null) return chargeAtProvider(deps, deps.gateway, payment);
+    if (payment.directIntent == null && payment.luxplusIntent == null)
+      return chargeAtProvider(deps, deps.gateway, payment);
     const charge = await deps.gateway.findChargeByKey?.(payment.id);
     return charge == null ? payment : applyCharge(deps.store, payment.id, charge);
   }

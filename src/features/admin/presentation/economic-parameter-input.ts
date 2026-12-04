@@ -40,6 +40,7 @@ export function toCanonicalValue(key: EconomicParameterKey, input: string): stri
       break;
     }
     case 'fraction':
+    case 'discount':
       value = percentToFraction(text);
       break;
     case 'decimal': {
@@ -65,6 +66,7 @@ export function displayValue(
         minorToDecimal(BigInt(value)) as `${number}`,
       );
     case 'fraction':
+    case 'discount':
       return new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 4 }).format(
         value as `${number}`,
       );

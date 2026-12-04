@@ -46,6 +46,7 @@ export const PLATFORM_ERROR_CODES = [
  * (Créditos por noite, `N`, `P`, `G`, Taxa de intermediação, prazo, validade) difere do recalculado no instante
  * transacional do envio (W21, ADR-0037 §3; spec luxchange §13.4).
  * `ERR_DIRECT_TERMS_CHANGED` — divergência de versão econômica ou valor no Direct (plano W23 §2D).
+ * `ERR_LUXPLUS_TERMS_CHANGED` — divergência de versão econômica ou valor na compra Luxplus, mesmo com total igual (W24, D3).
  */
 export const PRODUCT_ERROR_CODES = [
   'ERR_CANCELLATION_TERMS_CHANGED',
@@ -53,6 +54,7 @@ export const PRODUCT_ERROR_CODES = [
   'ERR_DEPOSIT_TERMS_CHANGED',
   'ERR_REQUEST_TERMS_CHANGED',
   'ERR_DIRECT_TERMS_CHANGED',
+  'ERR_LUXPLUS_TERMS_CHANGED',
 ] as const;
 
 export const ERROR_CODES = [
@@ -143,6 +145,13 @@ const CONSTRAINT_NAMES: ReadonlyMap<string, RejectionCode> = new Map([
   ['luxchange_direct_revision', 'ERR_DIRECT_TERMS_CHANGED'],
   ['luxchange_direct_future', 'ERR_CAPACITY_UNAVAILABLE'],
   ['billing_payment_direct_binding', 'ERR_PAYMENT_FAILED'],
+  // W24 (migration 76): revisão divergente, noite já iniciada, Membership e vínculo do pagamento conferidos pelo banco.
+  // As demais constraints `luxplus_*` (completude, transação, efeitos) só falham por bug ou forja: falha técnica.
+  ['luxplus_revision', 'ERR_LUXPLUS_TERMS_CHANGED'],
+  ['billing_payment_luxplus_amount', 'ERR_LUXPLUS_TERMS_CHANGED'],
+  ['luxplus_future', 'ERR_CAPACITY_UNAVAILABLE'],
+  ['luxplus_membership_ineligible', 'ERR_MEMBERSHIP_INELIGIBLE'],
+  ['luxplus_payment_binding', 'ERR_PAYMENT_FAILED'],
   ['credit_hold_request', 'ERR_CREDIT_HOLD_INVALID'],
 ]);
 

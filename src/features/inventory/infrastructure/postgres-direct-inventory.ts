@@ -48,12 +48,14 @@ export async function occupyDirectInventory(
     readonly bookingId: string;
     readonly secondHomeId: string;
     readonly nights: readonly DirectInventoryNight[];
+    /** Canal da ocupação sobre o Inventário Luxtory: Direct (padrão) ou, desde a W24, Luxplus (TECH-023). */
+    readonly channel?: 'luxchange_direct' | 'luxplus';
   },
 ): Promise<void> {
   await sql`INSERT INTO app.date_occupancy
     (id, second_home_id, stay_date, booking_id, channel, custody_id, opened_by_operation)
     SELECT gen_random_uuid(), ${input.secondHomeId}::uuid, n.date, ${input.bookingId}::uuid,
-           'luxchange_direct', n.custody, ${input.operationId}::uuid
+           ${input.channel ?? 'luxchange_direct'}, n.custody, ${input.operationId}::uuid
       FROM unnest(${input.nights.map(({ date }) => date)}::date[],
                   ${input.nights.map(({ custodyId }) => custodyId)}::uuid[]) n(date, custody)
      ORDER BY n.date`.execute(tx);

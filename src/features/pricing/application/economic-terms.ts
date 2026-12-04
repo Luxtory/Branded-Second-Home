@@ -11,6 +11,8 @@ export const ECONOMIC_PARAMETER_UNITS = {
   luxchange_fee_minimum: 'money',
   request_deadline_hours: 'hours',
   membership_base_annual_price: 'money',
+  // W24 (D1/D2): desconto global Luxplus em [0, 1); `0` só quando publicado.
+  luxplus_discount_rate: 'discount',
 } as const;
 export type EconomicParameterKey = keyof typeof ECONOMIC_PARAMETER_UNITS;
 export type EconomicParameterUnit = (typeof ECONOMIC_PARAMETER_UNITS)[EconomicParameterKey];

@@ -10,6 +10,8 @@ export const ECONOMIC_PARAMETER_KEYS = [
   'luxchange_fee_minimum',
   'request_deadline_hours',
   'membership_base_annual_price',
+  // W24 (D1/D2, fundador 2026-12-03): desconto global Luxplus em [0, 1).
+  'luxplus_discount_rate',
 ] as const;
 export type EconomicParameterKey = (typeof ECONOMIC_PARAMETER_KEYS)[number];
 
@@ -18,7 +20,7 @@ export type ParameterKey = (typeof PARAMETER_KEYS)[number];
 
 /** Tipo do valor canônico de cada chave econômica (o mesmo CHECK do banco, `admin_parameter_economic_keys`). */
 export const ECONOMIC_PARAMETER_TYPES: Readonly<
-  Record<EconomicParameterKey, 'decimal' | 'months' | 'fraction' | 'money' | 'hours'>
+  Record<EconomicParameterKey, 'decimal' | 'months' | 'fraction' | 'money' | 'hours' | 'discount'>
 > = {
   credit_multiplier: 'decimal',
   credit_validity_months: 'months',
@@ -26,6 +28,7 @@ export const ECONOMIC_PARAMETER_TYPES: Readonly<
   luxchange_fee_minimum: 'money',
   request_deadline_hours: 'hours',
   membership_base_annual_price: 'money',
+  luxplus_discount_rate: 'discount',
 };
 
 const VALUE_FORMAT: Readonly<
@@ -37,6 +40,8 @@ const VALUE_FORMAT: Readonly<
   fraction: /^(0\.[0-9]{0,5}[1-9]|1)$/,
   // Dinheiro em unidade mínima, inteiro positivo (limite técnico de 15 dígitos).
   money: /^[1-9][0-9]{0,14}$/,
+  // Desconto em [0, 1), até 6 casas, canônico (o mesmo CHECK `parameter_discount_value` da migration 76).
+  discount: /^(0|0\.[0-9]{0,5}[1-9])$/,
   months: /^[1-9][0-9]{0,3}$/,
   hours: /^[1-9][0-9]{0,3}$/,
 };
@@ -45,9 +50,13 @@ export function isEconomicParameterKey(key: string): key is EconomicParameterKey
   return (ECONOMIC_PARAMETER_KEYS as readonly string[]).includes(key);
 }
 
-/** Valor canônico válido para a chave econômica (zero e negativo recusados, BR-361). */
+/**
+ * Valor canônico válido para a chave econômica (zero e negativo recusados, BR-361). Única exceção: `0` publicado no
+ * desconto Luxplus é compra sem desconto (D2); o tipo `discount` só existe nessa chave.
+ */
 export function isEconomicParameterValue(key: EconomicParameterKey, value: string): boolean {
-  return VALUE_FORMAT[ECONOMIC_PARAMETER_TYPES[key]].test(value) && value !== '0';
+  const type = ECONOMIC_PARAMETER_TYPES[key];
+  return VALUE_FORMAT[type].test(value) && (value !== '0' || type === 'discount');
 }
 
 /** Moeda das chaves monetárias (só BRL no `01`); `null` nas demais. */

@@ -62,3 +62,9 @@ export {
   createWithdrawRequestProductionHandler,
   requestDependencies,
 } from './presentation/request-handlers';
+// W24: o Luxplus divide os limites das superfícies Luxchange (`read` para prévia, `send` para pagamento; plano W24 §8).
+export {
+  productionRequestQuota,
+  quotaRefusal,
+  type RequestQuota,
+} from './presentation/request-quota';
