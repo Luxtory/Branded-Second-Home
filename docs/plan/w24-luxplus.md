@@ -6,6 +6,9 @@ autorização. C0b documental consolidado em 2026-12-03.
 **Atualização E1 (C1, 2026-12-03):** D1, D2 e D3 ratificados pelo fundador, que autorizou exclusivamente a E1. Migration
 `20261203182031_luxplus_integrity.sql` (76ª) e provas `tests/migrations/luxplus.db.test.ts` em PostgreSQL descartável;
 hipótese Luxplus × Request provada sem encerrar Requests (§4). E2–E4 aguardam autorização expressa; Production intocada.
+**Atualização E3 (C3, 2026-12-04):** C2 aprovado em `25803f0` (CI `47247344102`); E3 autorizada e implementada no PR #116
+(draft): jornada do Titular (seleção, revisão, pagamento, retomada, recibo), reserva Luxplus em `/titular/reservas`,
+notificação pela outbox e verificação do formulário do desconto no Admin. E4 aguarda autorização expressa.
 **Base:** `main` `d3039f364a0bc38a149758e965515af156721466` (W23 publicada pelo #114; CI `47137058181`), 75 migrations
 em Production (última `20261129175502`), capabilities fechadas e nenhuma operação econômica real.
 **Rastreabilidade:** [roadmap W24](implementation-waves.md#wave-24--luxplus), `01` §19, §25 (BR-180, BR-182,
@@ -208,3 +211,11 @@ documentação.
 evento `booking.luxplus_confirmed`), command `buy_luxplus`, Billing com dois vínculos legítimos (Fee ou settlement
 `luxplus`), conciliação que nunca estorna compra apurada, Admin com `0` só em `luxplus_discount_rate` e código
 `ERR_LUXPLUS_TERMS_CHANGED`. Prova: `tests/features/booking/luxplus-flow.db.test.ts`. E3 aguarda autorização expressa.
+
+**Atualização E3 (C3, 2026-12-04):** telas em `booking/presentation` com o calendário do Direct reutilizado por extensão
+(rota de revisão e rótulos opcionais; comportamento do Direct inalterado), revisão e recibo só com valores do servidor,
+canal `luxplus` na lista e no detalhe de reservas, consumidor `booking_luxplus_notification` e entrada na Área do Titular
+só com K5/K8 ativas. Nenhuma migration, rota de escrita, cron ou fila nova; E1/E2 intactas. Provas:
+`tests/features/booking/luxplus-journey.db.test.ts` e `tests/e2e/luxplus-purchase.spec.ts` (Admin, 16 noites, desconto
+zero e positivo, nova revisão, resposta perdida, pendente, confirmação, Booking, aviso único, isolamento, recuperação).
+E4 aguarda autorização expressa.

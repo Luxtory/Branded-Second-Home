@@ -997,3 +997,30 @@ TECH-080–083, CONC-7.
   `infrastructure/postgres-luxplus-store.ts`, `presentation/{luxplus-production,luxplus-routes}.ts`. Prova:
   `tests/features/booking/luxplus-flow.db.test.ts`.
 - **Fora da E2.** Cancelamento, no-show e estorno de compra confirmada (P-11); telas e notificação (E3).
+
+### 12.1 Jornada do Titular e leitura (W24/E3)
+
+- **Rotas.** `/titular/luxplus` (pessoa ou empresa representada → Second Homes com noites livres no Inventário Luxtory →
+  calendário) e `/titular/luxplus/revisao` (revisão, pagamento, confirmação e recibo). Entrada na Área do Titular só com
+  K5 e K8 ativas e ao menos uma representação; com o mecanismo fechado as rotas respondem "indisponível".
+- **Seleção.** Calendário do Direct reutilizado (`InventoryPeriodCalendar`, rota de revisão e rótulos próprios): só noites
+  seladas, futuras, livres no Inventário e com PRL vigente; saída exclusiva; de 1 noite até o limite técnico do PRL (366),
+  sem o limite de 14 noites nem a antecedência do Direito de Uso. Nada é travado durante a revisão ou o pagamento.
+- **Revisão.** Prévia do servidor: Second Home, entrada, saída, noites, PRL do período, desconto Luxplus publicado (0%
+  inclusive), valor economizado e preço final em reais; termos da política `luxplus` vigente e aceite obrigatório. Sem
+  desconto, PRL ou política vigente → "condições não publicadas", nunca desconto zero presumido. Créditos não aparecem
+  como meio de pagamento; nenhuma taxa adicional.
+- **Tentativa.** Chave derivada de nonce, ator e período (padrão do Direct), gravada no endereço antes do pedido de
+  pagamento; a mesma chave serve à confirmação. A tentativa retomada reconstrói a revisão das versões imutáveis da
+  intenção (PRL por noite e versão do desconto) e do valor do pagamento. Estados exibidos: pagamento em processamento;
+  pagamento aprovado, aguardando confirmação; recusado; confirmada (só com o COMMIT); recuperação financeira solicitada,
+  estorno em processamento, estorno concluído (só com o PSP) ou estorno falho.
+- **Recibo e Booking.** Após o COMMIT: número da reserva, período, preço pago e desconto aplicado. Lista e detalhe de
+  `/titular/reservas` incluem o canal `luxplus` ("Luxplus") pela RLS da party compradora, também sem holding no destino;
+  o detalhe mostra "Compra Luxplus" (settlement e snapshot da operação). Sem cancelamento, convidados ou regra de uso
+  próprio.
+- **Notificação (REQ-097).** Consumidor `booking_luxplus_notification` do evento `booking.luxplus_confirmed`, no job
+  `outbox` existente: um aviso "Reserva Luxplus confirmada" para a party do evento, só com reserva, Second Home e período.
+- **Implementação.** `booking/presentation/{luxplus-pages,luxplus-checkout,luxplus-read,luxplus-format,luxplus-paths,
+  luxplus-notification-copy}`, `booking/application/luxplus-consumers.ts`; leitura em `own-use-lifecycle-read.ts`. Provas:
+  `tests/features/booking/luxplus-journey.db.test.ts`, `luxplus-format.test.ts` e `tests/e2e/luxplus-purchase.spec.ts`.
