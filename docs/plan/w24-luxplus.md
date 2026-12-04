@@ -2,7 +2,9 @@
 
 **Status (2026-12-03):** D1–D3 ratificados pelo fundador. E1 concluída e C1 aprovado no SHA `9dc5b4b` (CI `47193278485`,
 success, cinco gates). **E2 em desenvolvimento** no PR #116 (draft), autorizada expressamente; E3 e E4 aguardam
-autorização. C0b documental consolidado em 2026-12-03.
+autorização. C0b documental consolidado em 2026-12-03. → E1–E3 aprovadas (C1 `9dc5b4b`, C2 `25803f0`, C3 `00dc33e`)
+→ E4 executada em 2026-12-04 ([seção 10](#10-e4-e-checkpoint-c4)). Publicação fechada depende de autorização expressa
+do fundador.
 **Atualização E1 (C1, 2026-12-03):** D1, D2 e D3 ratificados pelo fundador, que autorizou exclusivamente a E1. Migration
 `20261203182031_luxplus_integrity.sql` (76ª) e provas `tests/migrations/luxplus.db.test.ts` em PostgreSQL descartável;
 hipótese Luxplus × Request provada sem encerrar Requests (§4). E2–E4 aguardam autorização expressa; Production intocada.
@@ -219,3 +221,64 @@ só com K5/K8 ativas. Nenhuma migration, rota de escrita, cron ou fila nova; E1/
 `tests/features/booking/luxplus-journey.db.test.ts` e `tests/e2e/luxplus-purchase.spec.ts` (Admin, 16 noites, desconto
 zero e positivo, nova revisão, resposta perdida, pendente, confirmação, Booking, aviso único, isolamento, recuperação).
 E4 aguarda autorização expressa.
+→ C3 aprovado em `00dc33e` (CI `47257469279`); E4 autorizada e executada em 2026-12-04 (seção 10).
+
+## 10. E4 e checkpoint C4
+
+Fundador autorizou exclusivamente a E4 em 2026-12-04, sem merge, deploy, migration 76 em Production, ativação, PSP
+real, parâmetros ou políticas reais. Base C3 `00dc33e`, CI `47257469279` com lint, typecheck, test, e2e e security
+aprovados; `migrate` e `deploy` pulados. Main `d3039f3` sem mudanças posteriores.
+
+| Etapa | HEAD | CI | Entrega |
+| --- | --- | --- | --- |
+| C0b | `4173f63` | — | plano, decisões D1–D3 recomendadas |
+| E1 | `9dc5b4b` | `47193278485` | migration 76, vínculo financeiro, completude de `buy_luxplus`, corridas e hipótese Request |
+| E2 | `25803f0` | `47247344102` | contratos, command, Billing, recuperação, conciliação e desconto `0` no Admin |
+| E3 | `00dc33e` | `47257469279` | jornada do Titular, Booking, recibo e notificação |
+| E4 | PR #116 | CI do SHA final | auditoria, prova das capabilities fechadas na Área do Titular, runbook e registros |
+
+**Auditoria.** Cada corrida da seção 4 e cada critério da seção 5 têm prova nomeada nas suítes W24: completude,
+efeitos parciais, isolados ou antecipados, intenção imutável, desconto ausente, `0` e `1`, preço HALF_UP com
+arredondamento único, snapshot com versões, invariantes que acusam adulteração e `down` que preserva fatos (E1,
+`tests/migrations/luxplus.db.test.ts`); confirmação × estorno nas duas ordens, Luxplus × Luxplus, Luxplus × Direct nas
+duas ordens, Request inaceitável sobre a noite do Inventário, idempotência, revisão alterada antes e depois do PSP,
+webhook repetido ou invertido, resposta perdida e estorno único após a carência (E1/E2,
+`tests/features/booking/luxplus-flow.db.test.ts`); retomada que reconstrói a revisão do servidor, reserva e recibo só
+da party compradora, aviso único depois do COMMIT e desconto `0` publicado (E3,
+`tests/features/booking/luxplus-journey.db.test.ts` e `tests/e2e/luxplus-purchase.spec.ts`, com axe a 390/1440 px).
+Segurança conferida no código: sessão de Titular com representação revalidada no command, RLS
+`booking_luxplus_read` por party, preço e disponibilidade só no servidor, payload da notificação com IDs e datas e
+limites de requisição herdados da Request.
+
+**Lacuna corrigida.** A API já provava o estado da publicação fechada (K5 ou K8 sem linha: prévia e pagamento 503 sem
+PSP, confirmação sem tentativa 404, nenhum pagamento, reserva, settlement ou operação gravados). A entrada na Área do
+Titular depende de K5 **e** K8, mas só a K8 fechada era exercitada: uma regressão que ignorasse a K5 anunciaria o
+Luxplus sem falha. A E4 estende o cenário existente de `luxplus-journey.db.test.ts` às duas chaves; a mutação que
+remove a K5 de `luxplusOpen` faz o teste falhar. Nenhuma mudança de código de produção, migration ou contrato.
+
+**Gates locais.** Na árvore final: suítes Luxplus 46/46 (E1 24, E2 15, E3 5, formatação 2);
+`trace --expect REQ-066,REQ-070,CONC-7,REQ-096,REQ-097` 5/5; ESLint e Prettier no arquivo alterado; TypeScript sem
+erro fora de `.next/types` (artefato local já registrado). `verify`, cobertura, `db:check` com 76 migrations,
+Design System, E2E e security têm como evidência a CI do SHA final, que roda todos os gates; a E4 não altera código
+de produção, por isso as suítes integrais não foram repetidas localmente.
+
+**Publicação fechada.** O merge executa a migration 76 e publica rotas e telas com as chaves fechadas. Sem K5 e K8,
+nenhuma rota Luxplus chama o PSP ou grava pagamento, reserva, settlement ou snapshot, e a Área do Titular não anuncia
+o Luxplus. Permanecem desativadas todas as capabilities. Validação antes e depois da publicação:
+[runbook W24](../how-to/operacao.md#preparar-a-w24-em-produção-luxplus).
+
+**Go-live econômico (fora da W24).** D2 com restauração testada, PSP real com aprovação validada na fonte, PRL,
+`luxplus_discount_rate` e política `luxplus` publicados, limites Upstash para a divisão Request/Direct/Luxplus, decisão
+sobre a P-11 e migration de ativação autorizada.
+
+**Riscos residuais (classificação C4).** Nenhum bloqueia a publicação fechada; todos dependem de ativação.
+
+| Gravidade | Risco | Tratamento |
+| --- | --- | --- |
+| Alta no go-live | Compra confirmada sem cancelamento nem estorno no software (P-11). | Decisão normativa antes da ativação. |
+| Alta no go-live | Sem D2 testada, um incidente após a ativação não tem recuperação provada. | Gate do go-live. |
+| Média no go-live | Tentativa sem registro no PSP fica `pending` até o adaptador real distinguir ausência de atraso. | Herdado da W23; PSP real. |
+| Média no go-live | Limites de requisição divididos entre três mecanismos. | Dimensionar antes da ativação. |
+| Baixa | Comprador que confirma após a carência recebe estorno (comportamento do Direct). | Copy e carência na ativação. |
+| Baixa | `0` publicado iguala o preço ao PRL. | Ato comercial auditado por `set_parameter`. |
+| Baixa | Migration extensa com corpos da 75 redefinidos. | `down` que restaura a 75 e regressões W16–W23 na CI. |

@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- W24 — Luxplus na Área do Titular (REQ-066, REQ-070, REQ-096, REQ-097; CONC-7). O membro paga em dinheiro por noites
+  do Inventário Luxtory, a partir de uma noite e sem limite de 14, sem consumir Direito de Uso nem Créditos. A revisão
+  mostra o PRL total, o desconto publicado e o preço, todos calculados pelo servidor. O membro retoma a mesma
+  tentativa e confirma depois da aprovação do pagamento. A reserva aparece em Reservas com o recibo e o aviso de
+  confirmação na Central. Compra confirmada nunca é estornada pela conciliação; pagamento aprovado sem compra é
+  devolvido. API: `POST /v1/luxplus/purchases/preview`, `/v1/luxplus/purchases/payment` e `/v1/luxplus/purchases`.
+  O Admin publica o desconto `luxplus_discount_rate` na faixa [0, 1), com `0` aceito só nessa chave. A migration
+  `20261203182031` entrega a K8 `luxplus`, a intenção do pagamento, o vínculo `settlement.payment_id`, reserva e
+  ocupações atômicas e as invariantes. Infraestrutura desativada: K5 e K8 sem linha, sem PSP real nem operação econômica.
+
 - W23/E3 — Luxchange Direct na Área do Titular (REQ-065, REQ-096, REQ-097). O membro escolhe noites
   do Inventário Luxtory, revisa Créditos e Taxa de intercâmbio separadamente, retoma a mesma tentativa
   e confirma após a aprovação do pagamento. A reserva aparece em Reservas, o débito na Carteira e o aviso
