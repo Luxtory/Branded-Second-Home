@@ -30,11 +30,13 @@ export const bookingLabels = {
   channel: (channel: string, role: Role): string | null =>
     channel === 'luxchange_direct'
       ? 'Luxchange Direct'
-      : channel === 'own_use'
-        ? role === 'owner'
-          ? 'Uso próprio'
-          : 'Uso próprio · Direito de Uso'
-        : null,
+      : channel === 'luxplus'
+        ? 'Luxplus'
+        : channel === 'own_use'
+          ? role === 'owner'
+            ? 'Uso próprio'
+            : 'Uso próprio · Direito de Uso'
+          : null,
   /** Situação gravada no vocabulário da REQ-096 (W13 E4b): o calendário e a lista nunca deduzem do relógio. */
   state: (state: string): string | null =>
     ({

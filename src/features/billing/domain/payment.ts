@@ -8,8 +8,8 @@ export type PaymentState = (typeof PAYMENT_STATES)[number];
 export const REFUND_STATES = ['pending', 'succeeded', 'failed'] as const;
 export type RefundState = (typeof REFUND_STATES)[number];
 
-/** Finalidades com consumidor (W21/W23); Luxplus e locação entram com as próprias waves. */
-export const PAYMENT_PURPOSES = ['luxchange_fee'] as const;
+/** Finalidades com consumidor (W21/W23; W24 Luxplus); locação entra com a própria wave. */
+export const PAYMENT_PURPOSES = ['luxchange_fee', 'luxplus'] as const;
 export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number];
 
 export type Transition<S extends string> =

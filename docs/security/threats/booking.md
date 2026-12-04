@@ -391,3 +391,30 @@ rota REST nova (D5).
 | T-1410 Tampering — campos ocultos alterados (Second Home, reserva, versão das regras, party) | O command revalida representação, holding da reserva, Second Home e versão vigente; nada do formulário vira autoridade | outra party → `ERR_PERMISSION`; versão antiga → `ERR_GUEST_RULES_CHANGED` |
 | T-1411 Information disclosure — texto das regras com HTML/script | Texto puro renderizado como nós de texto (React), sem HTML; limite de tamanho | revisão do componente; E2E |
 | T-1412 Repudiation — reenvio ou duplo clique gera dois efeitos | Chave de idempotência por página; recusa gravada troca a chave | replay `replayed: true` nos testes do executor |
+
+### W24/E2 — compra Luxplus (2026-12-03, PR #116 draft)
+
+Superfície nova: três rotas de Titular (`/v1/luxplus/purchases/preview`, `/payment`, `/v1/luxplus/purchases`) e o command
+`buy_luxplus`, sobre a integridade da migration 76.
+
+| Ameaça | Mitigação | Prova |
+| --- | --- | --- |
+| T-2411 Spoofing/Elevation — conta age por party que não representa ou sem holding vigente | Sessão de Titular; representação e holding vigentes na prévia, no pagamento e no command (delegação travada); RLS `booking_luxplus_read` | outra party → `ERR_PERMISSION`; outra conta → `ERR_NOT_FOUND` |
+| T-2412 Tampering — preço, desconto ou versões forjados no corpo | O corpo só carrega a revisão aceita; o servidor recalcula tudo e o banco é a única regra de preço; divergência → `ERR_LUXPLUS_TERMS_CHANGED` | D3 antes e depois do PSP |
+| T-2413 Tampering — noite fora do Inventário, já ocupada ou iniciada | Predicado único do Inventário sob travas de noite e custódia; `uq_occupancy_active`; `luxplus_future` | Luxplus × Luxplus e × Direct nas duas ordens |
+| T-2414 Information disclosure — estado de tentativa alheia | Tentativa por `(created_by_user_id, idempotency_key)` e conferência de autor, party e intenção | IDOR |
+| T-2415 Denial of service — prévias e pagamentos em massa | Limites existentes das superfícies Luxchange (`read`, `send`), divididos com Request e Direct; corpo ≤ 20 kB | rotas com o limitador injetado |
+
+### W24/E3 — jornada Luxplus do Titular (2026-12-04, PR #116 draft)
+
+Superfície nova: só leituras e telas (`/titular/luxplus`, `/titular/luxplus/revisao`), a seção Luxplus da Área do Titular,
+o canal `luxplus` na lista e no detalhe de reservas e o consumidor `booking_luxplus_notification`. Nenhuma rota de
+escrita nova: as telas chamam as três rotas da E2.
+
+| Ameaça | Mitigação | Prova |
+| --- | --- | --- |
+| T-2416 Information disclosure — tentativa, reserva ou recibo de outra party pela URL | A party é provada pela RLS do usuário antes de qualquer leitura do servidor (`withUserThenServerRead`); tentativa por autor e chave com conferência de party, período e intenção; reserva pela RLS `booking_luxplus_read` | `luxplus-journey.db.test.ts`; E2E: 404 para a outra party na revisão, no detalhe e no início |
+| T-2417 Tampering — valores econômicos decididos no navegador | Revisão e recibo vêm do servidor (prévia; tentativa reconstruída das versões imutáveis da intenção e do valor gravado; settlement e snapshot no detalhe); o navegador só reenvia a revisão, que o command confere (D3) | revisão reconstruída aceita pelo command; E2E da nova revisão após mudança de versão |
+| T-2418 Information disclosure — aviso com dado sensível ou para outra party | Consumidor grava só reserva, Second Home e período, para a party do evento; deduplicação por evento, party e tipo | um aviso por compra, nenhum para o detentor |
+| T-2419 Repudiation — recarga, clique repetido ou retomada cobra de novo | Uma chave por tentativa, gravada no endereço antes do pedido; retomada só lê o estado; nada do PSP no armazenamento do navegador | E2E: resposta perdida, recarga e pendente sem novo POST |
+

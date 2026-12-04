@@ -23,6 +23,8 @@ import {
   lifecycleNotificationMessages,
   nightsText,
 } from './i18n/own-use-lifecycle-pt-br';
+import { luxplusMessages } from './i18n/luxplus-pt-br';
+import { formatBrl, formatDiscountRate } from './luxplus-format';
 import { OwnUseCancelForm } from './own-use-cancel-form';
 import {
   civilToday,
@@ -387,6 +389,24 @@ export async function TitularBookingDetailPage(props: {
           />
         </div>
       </Section>
+      {booking.luxplus === null ? null : (
+        <Section id="compra" title={luxplusMessages.purchase}>
+          <Facts
+            rows={[
+              [luxplusMessages.reservation, booking.id],
+              [luxplusMessages.paid, formatBrl(booking.luxplus.paidMinor)],
+              [
+                luxplusMessages.discountApplied,
+                luxplusMessages.discountValue(
+                  formatDiscountRate(booking.luxplus.discountRate) ?? bookingLabels.missing,
+                  formatBrl(booking.luxplus.discountMinor),
+                ),
+              ],
+              [luxplusMessages.prlTotal, formatBrl(booking.luxplus.prlTotalMinor)],
+            ]}
+          />
+        </Section>
+      )}
       {preview === null ? null : <CancellationSection booking={booking} preview={preview} />}
       {ownUse && (booking.display === 'confirmed' || booking.display === 'in_use') ? (
         <Section id="convidados" title={guestText.detailTitle}>

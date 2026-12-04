@@ -972,3 +972,49 @@ fundador. Nada a ativar: a migration 75 (`20261129175502_luxchange_direct_integr
 6. **Reversão.** Planejar e autorizar qualquer rollback separadamente, na ordem 75 → 74. O `down` da 75 recusa com
    pagamento que tenha `direct_intent` (inclusive `pending` ou `failed`) ou com reserva `luxchange_direct`. Se o
    banco bloquear o `down`, preservar os registros e tratar o incidente a partir do schema vigente.
+
+## Preparar a W24 em produção (Luxplus)
+
+O checkpoint C4 valida a entrega técnica com as capabilities fechadas. O merge em `main` inicia os jobs `migrate` e
+`deploy` da CI. A publicação fechada e a ativação da operação real exigem autorizações expressas e separadas do
+fundador. Nada a ativar: a migration 76 (`20261203182031_luxplus_integrity`) acrescenta a capability K8 `luxplus` (sem
+linha), a chave `luxplus_discount_rate` (sem valor publicado), a finalidade de pagamento `luxplus` com
+`payment.luxplus_intent`, o vínculo `settlement.payment_id`, o canal de reserva `luxplus` com leitura RLS pela party, a
+completude de `buy_luxplus` e as invariantes do Luxplus em `booking` e `billing`. K5 `payments` e K8 `luxplus` seguem
+sem linha.
+
+1. **Antes de uma publicação autorizada (só leitura).** Conferir o SHA aprovado do PR #116 e os cinco gates da CI
+   nesse SHA. Na base da W23, conferir 75 migrations, última `20261129175502`, ausência da coluna
+   `payment.luxplus_intent`, nenhuma linha em `app.capability_activation` e zero ocorrências em
+   `app.luxchange_invariant_breaches()`, `app.credit_invariant_breaches()`, `app.booking_invariant_breaches()` e
+   `app.billing_invariant_breaches()`. Registrar as contagens de pagamentos, estornos, settlements, reservas,
+   ocupações, snapshots, parâmetros, Fees, Requests, lotes e lançamentos para a comparação posterior. Registrar o
+   estado de D2 na decisão do fundador.
+2. **Após a publicação fechada (só leitura).** Conferir o SHA em Production e em `/v1/version`, `/v1/health`, 76
+   migrations com a última `20261203182031`, nenhuma linha de capability, nenhuma linha `luxplus_discount_rate` em
+   `app.parameter`, as mesmas contagens e as quatro invariantes em zero. Conferir também
+   `SELECT count(*) FROM app.payment WHERE luxplus_intent IS NOT NULL` = 0, nenhum settlement com `payment_id` e
+   nenhuma reserva com `channel = 'luxplus'`. As rotas `POST /v1/luxplus/purchases/preview`, `…/payment` e
+   `/v1/luxplus/purchases` recusam sem efeito: 403 de outra origem e 401 sem sessão. Com sessão, prévia e pagamento
+   recusam antes do PSP, com 422 `ERR_PARAMETER_MISSING` enquanto os limites `LUXCHANGE_REQUEST_*` não existirem, ou
+   503 `ERR_UNAVAILABLE` pelas chaves fechadas. A confirmação sem tentativa responde 404. A Área do Titular não mostra
+   a seção Luxplus e `/titular/luxplus` mostra o aviso de indisponibilidade.
+3. **Limites de taxa.** O Luxplus reutiliza os limites de requisição da Request (W21): superfície de leitura na prévia e de envio no
+   pagamento, com as mesmas variáveis `LUXCHANGE_REQUEST_*` e namespaces, divididas entre Request, Direct e Luxplus.
+   Não há variável nova.
+4. **Diagnóstico de desfecho.** Correlacionar a operação `buy_luxplus`, a reserva `luxplus` da party, as ocupações por
+   noite sobre a custódia `luxtory/inventory`, o snapshot (PRL por noite, versão do desconto e política), o settlement
+   `luxplus` e o pagamento vinculado por `settlement.payment_id`. A compra não toca Créditos, Fee, custódia nem
+   cedente. Pagamento `luxplus` aprovado sem settlement segue a conciliação da W19 após
+   `PAYMENT_OUTCOME_GRACE_SECONDS`; pagamento com settlement nunca é estornado. Uma tentativa sem registro no PSP
+   permanece `pending`, sem nova cobrança. `pending` no estorno significa devolução em processamento. Usar a mesma
+   `Idempotency-Key` se o resultado estiver incerto.
+5. **Antes de ativar.** Cumprir os gates das W21 a W23, com D2 de restauração testada, PSP real contratado com
+   aprovação validada na fonte e distinção entre ausência definitiva da cobrança e resposta atrasada. Exigir também
+   PRL e `luxplus_discount_rate` publicados por `set_parameter` (o `0` publicado deixa o preço igual ao PRL, ato
+   comercial), política `luxplus` publicada, limites Upstash verificados para a divisão entre os três mecanismos, a decisão sobre a P-11
+   (compra Luxplus confirmada sem cancelamento nem estorno no software) e uma migration de ativação autorizada.
+6. **Reversão.** Planejar e autorizar qualquer rollback separadamente, na ordem 76 → 75. O `down` da 76 recusa com
+   pagamento `luxplus` ou com `luxplus_intent` (inclusive `pending` ou `failed`), settlement `luxplus` ou com
+   `payment_id`, reserva `luxplus`, versão publicada de `luxplus_discount_rate` (também no snapshot) ou K8 ativa. Se o
+   banco bloquear o `down`, preservar os registros e tratar o incidente a partir do schema vigente.

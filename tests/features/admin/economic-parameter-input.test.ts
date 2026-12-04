@@ -17,6 +17,18 @@ describe('parâmetros econômicos — conversão exata da tela', () => {
       expect(toCanonicalValue('luxchange_fee_rate', invalid), invalid).toBeNull();
   });
 
+  it('[D2][BR-244] desconto Luxplus aceita 0 publicado e só ele; [0, 1) sem tocar as demais chaves', () => {
+    expect(toCanonicalValue('luxplus_discount_rate', '0')).toBe('0');
+    expect(toCanonicalValue('luxplus_discount_rate', '0,0000')).toBe('0');
+    expect(toCanonicalValue('luxplus_discount_rate', '12,5')).toBe('0.125');
+    expect(toCanonicalValue('luxplus_discount_rate', '99,9999')).toBe('0.999999');
+    for (const invalid of ['100', '101', '-1', '8,12345', '8.5', ''])
+      expect(toCanonicalValue('luxplus_discount_rate', invalid), invalid).toBeNull();
+    expect(toCanonicalValue('luxchange_fee_rate', '0')).toBeNull();
+    expect(displayValue('luxplus_discount_rate', '0', units)).toMatch(/^0\s?%$/);
+    expect(displayValue('luxplus_discount_rate', '0.125', units)).toMatch(/^12,5\s?%$/);
+  });
+
   it('[TECH-033] dinheiro em reais vira unidade mínima; multiplicador e inteiros ficam canônicos', () => {
     expect(toCanonicalValue('luxchange_fee_minimum', '43,21')).toBe('4321');
     expect(toCanonicalValue('membership_base_annual_price', '1.234,56')).toBe('123456');

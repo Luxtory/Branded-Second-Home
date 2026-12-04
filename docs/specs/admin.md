@@ -125,6 +125,11 @@ coberto pela W14.
 
 ## 14. Parâmetros econômicos globais (W16)
 
+> **W24/E2 (D1/D2, fundador 2026-12-03):** sétima chave global `luxplus_discount_rate`, tipo `discount`, faixa `[0, 1)` com
+> o mesmo CHECK da migration 76 (`parameter_discount_value`). É a única chave em que `0` publicado é válido (compra sem
+> desconto); as demais continuam recusando zero (BR-361). Tela: percentual de 0 a menos de 100. Autorização, vigência,
+> versionamento e auditoria são os do `set_parameter` existente.
+
 Plano: [`w16-prl-parametros-e-snapshot.md`](../plan/w16-prl-parametros-e-snapshot.md); decisão:
 [ADR-0032](../adr/0032-prl-parametros-economicos-e-contrato-de-snapshot.md) §6–§7. Amplia o §13 sem alterar suas
 regras: mesma tabela `app.parameter`, mesmo command `set_parameter` (Admin + base), mesma vigência D3. O PRL fica na

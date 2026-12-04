@@ -105,6 +105,13 @@ configurado, a execução é no-op (`unconfigured`).
 - **Ambiente**: `PAYMENT_GATEWAY` (`fake`, recusado em Production), `PAYMENT_WEBHOOK_SECRET` (fake, ≥ 32),
   `PAYMENT_OUTCOME_GRACE_SECONDS` (runbook).
 
+- **Luxplus (W24/E2)**: finalidade `luxplus` com `luxplus_intent` imutável (`initiatePayment` com `luxplusIntent`) e
+  `recordLuxplusSettlement` dentro de `buy_luxplus`, sob a trava do pagamento. Dois vínculos legítimos: Fee não revertido
+  (Request/Direct) ou settlement `luxplus` da compra (`settlement.payment_id`). `lockPayment` expõe `luxplusSettlement`;
+  `paymentsNeedingRefund`, `reconciliationSummary` e o command `reconciliation` tratam o pagamento apurado como vinculado e
+  o aprovado sem settlement como sem desfecho (mesmo job, mesma carência). Leitura compatível com o schema da 75 (JSON).
+  Tentativa: `findLuxplusAttempt`. Categoria `luxplus` habilitada no relatório.
+
 ## 6. Edge cases
 
 - Webhook duplicado, atrasado (`approved` depois de `failed`, `pending` depois de `approved`) → no-op registrado no inbox.
@@ -114,6 +121,8 @@ configurado, a execução é no-op (`unconfigured`).
 - Termos mudaram entre cotação e envio → valor diferente → recusa (`ERR_PAYMENT_FAILED`) → estorno.
 - Vínculo do Fee concorrente com estorno da conciliação → a trava do pagamento serializa; exatamente um vence.
 - Estorno falhou no PSP → nova tentativa na execução seguinte + alerta; nunca dois estornos ativos acima do valor.
+- Luxplus (W24): compra confirmada nunca é estornada pela conciliação (vínculo pelo settlement; o banco também recusa);
+  aprovado sem compra é estornado após a carência; confirmação × estorno serializados pela trava do pagamento.
 
 ## 7. Critérios de aceite
 

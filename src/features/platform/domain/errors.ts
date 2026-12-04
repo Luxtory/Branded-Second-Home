@@ -46,6 +46,7 @@ export const PLATFORM_ERROR_CODES = [
  * (Créditos por noite, `N`, `P`, `G`, Taxa de intermediação, prazo, validade) difere do recalculado no instante
  * transacional do envio (W21, ADR-0037 §3; spec luxchange §13.4).
  * `ERR_DIRECT_TERMS_CHANGED` — divergência de versão econômica ou valor no Direct (plano W23 §2D).
+ * `ERR_LUXPLUS_TERMS_CHANGED` — divergência de versão econômica ou valor na compra Luxplus, mesmo com total igual (W24, D3).
  */
 export const PRODUCT_ERROR_CODES = [
   'ERR_CANCELLATION_TERMS_CHANGED',
@@ -53,6 +54,7 @@ export const PRODUCT_ERROR_CODES = [
   'ERR_DEPOSIT_TERMS_CHANGED',
   'ERR_REQUEST_TERMS_CHANGED',
   'ERR_DIRECT_TERMS_CHANGED',
+  'ERR_LUXPLUS_TERMS_CHANGED',
 ] as const;
 
 export const ERROR_CODES = [
@@ -143,6 +145,13 @@ const CONSTRAINT_NAMES: ReadonlyMap<string, RejectionCode> = new Map([
   ['luxchange_direct_revision', 'ERR_DIRECT_TERMS_CHANGED'],
   ['luxchange_direct_future', 'ERR_CAPACITY_UNAVAILABLE'],
   ['billing_payment_direct_binding', 'ERR_PAYMENT_FAILED'],
+  // W24 (migration 76): revisão divergente, noite já iniciada, Membership e vínculo do pagamento conferidos pelo banco.
+  // As demais constraints `luxplus_*` (completude, transação, efeitos) só falham por bug ou forja: falha técnica.
+  ['luxplus_revision', 'ERR_LUXPLUS_TERMS_CHANGED'],
+  ['billing_payment_luxplus_amount', 'ERR_LUXPLUS_TERMS_CHANGED'],
+  ['luxplus_future', 'ERR_CAPACITY_UNAVAILABLE'],
+  ['luxplus_membership_ineligible', 'ERR_MEMBERSHIP_INELIGIBLE'],
+  ['luxplus_payment_binding', 'ERR_PAYMENT_FAILED'],
   ['credit_hold_request', 'ERR_CREDIT_HOLD_INVALID'],
 ]);
 
@@ -170,7 +179,7 @@ export const PRIVILEGE_REFUSALS: ReadonlyMap<string, RejectionCode> = new Map([
 
 /**
  * Capabilities fechadas pela tabela de ativação privilegiada (`42501` nomeado): K1 (ADR-0026), K2 (ADR-0027), K3
- * (ADR-0030), K4 (ADR-0033), K5 (ADR-0035), K6 e K7 (ADR-0036).
+ * (ADR-0030), K4 (ADR-0033), K5 (ADR-0035), K6 e K7 (ADR-0036) e K8 (W24, plano `w24-luxplus.md`).
  */
 export const CLOSED_CAPABILITIES: ReadonlyMap<string, string> = new Map([
   ['booking_not_activated', 'own_use_booking'],
@@ -180,6 +189,7 @@ export const CLOSED_CAPABILITIES: ReadonlyMap<string, string> = new Map([
   ['payments_not_activated', 'payments'],
   ['luxchange_deposit_not_activated', 'luxchange_deposit'],
   ['luxchange_exchange_not_activated', 'luxchange_exchange'],
+  ['luxplus_not_activated', 'luxplus'],
 ]);
 
 /**

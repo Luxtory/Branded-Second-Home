@@ -23,6 +23,7 @@ export {
   type EconomicTermsStore,
 } from './application/economic-terms';
 export { createPostgresEconomicTermsStore } from './infrastructure/postgres-economic-terms-store';
+export { postgresLuxplusPrice } from './infrastructure/postgres-luxplus-price';
 export {
   MissingAcceptedPolicyError,
   postgresEconomicSnapshotRecorder,

@@ -962,3 +962,65 @@ os dados do convidado (P-6).
   → `ERR_PARAMETER_MISSING`; `guest_rules_changed` → `ERR_GUEST_RULES_CHANGED` (código de produto, 409). Tela
   `/titular/reservas/[bookingId]/convidados` (regras vigentes em parágrafos de texto; declaração por aceitação; regras
   mudadas → a página relê as atuais); seção "Convidados" no detalhe da reserva (confirmada ou em uso) e no detalhe Admin.
+
+## 12. Compra Luxplus: `buy_luxplus` (W24/E2)
+
+Plano: [`w24-luxplus.md`](../plan/w24-luxplus.md) (D1–D3 ratificados em 2026-12-03). Banco: migration 76
+(`20261203182031_luxplus_integrity.sql`, E1). IDs: REQ-070, REQ-066, REQ-097, REQ-103, PD-009, BR-240–BR-245, TECH-053/054,
+TECH-080–083, CONC-7.
+
+- **Superfície.** `POST /v1/luxplus/purchases/preview` (revisão), `POST /v1/luxplus/purchases/payment` (inicia ou consulta
+  a tentativa) e `POST /v1/luxplus/purchases` (confirma), com o mesmo corpo `{party_id, review}` e a mesma
+  `Idempotency-Key` no pagamento e na confirmação. Evento `booking.luxplus_confirmed` no COMMIT (AsyncAPI); a notificação
+  e as telas são da E3.
+- **Revisão.** Representação vigente com holding vigente, K5 e K8, Membership elegível, todas as noites livres no
+  Inventário Luxtory (mesmo predicado do Direct), PRL de cada noite, `luxplus_discount_rate` e política `luxplus`
+  vigentes. `review.revision` = intenção imutável (`version`, Second Home, período, política, versão do desconto e PRL por
+  noite); `amount_minor` vem de `app.luxplus_intent_price` — a única regra de preço, a mesma que o banco confere na
+  abertura do pagamento e no settlement. `discount_minor` = PRL total − preço.
+- **Pagamento (TECH-080).** `payment(pending)` com finalidade `luxplus` e a intenção, gravado depois de revalidar a
+  revisão na mesma transação e antes do PSP; nada reserva noites. Hash = finalidade, party, valor, moeda, autor, chave e
+  intenção canônica. Mesma chave com outro corpo → `ERR_IDEMPOTENCY_CONFLICT`; resposta perdida → consulta pela chave
+  (`findChargeByKey`), nunca nova cobrança.
+- **Command.** Delegação travada → K5/K8 → Membership `FOR SHARE` (classe 3) → noites (classe 5) → política, desconto e
+  PRL compartilhados com a revisão estrita → custódias (classe 6) → snapshot, reserva `luxplus` da party, uma ocupação
+  por noite → pagamento (classe 8) e settlement `luxplus` vinculado (`settlement.payment_id`) → COMMIT → outbox. Sem
+  Créditos, Fee, Direito de Uso, custódia nova ou remuneração do cedente.
+- **Estados da tentativa.** `payment_pending`, `awaiting_confirmation` (aprovado, ainda sem compra), `payment_failed`,
+  `confirmed` (só com reserva e settlement comitados) e `financial_recovery` (`requested`, `pending`, `succeeded`,
+  `failed`, com o código da recusa quando houver).
+- **Recusas.** Versão divergente, mesmo com total igual (D3) → `ERR_LUXPLUS_TERMS_CHANGED` (409): antes do PSP sem cobrança;
+  depois da aprovação a compra é recusada e a conciliação existente estorna, sem repricing nem cobrança complementar.
+  Capacidade perdida → `ERR_CAPACITY_UNAVAILABLE`; Membership → `ERR_MEMBERSHIP_INELIGIBLE`; pagamento não vinculável →
+  `ERR_PAYMENT_FAILED`; ausências → `ERR_PRL_MISSING`, `ERR_PARAMETER_MISSING`, `ERR_POLICY_MISSING`; K5/K8 fechadas → 503.
+- **Implementação.** `booking/application/{luxplus-quote,buy-luxplus,luxplus-flow}.ts`,
+  `infrastructure/postgres-luxplus-store.ts`, `presentation/{luxplus-production,luxplus-routes}.ts`. Prova:
+  `tests/features/booking/luxplus-flow.db.test.ts`.
+- **Fora da E2.** Cancelamento, no-show e estorno de compra confirmada (P-11); telas e notificação (E3).
+
+### 12.1 Jornada do Titular e leitura (W24/E3)
+
+- **Rotas.** `/titular/luxplus` (pessoa ou empresa representada → Second Homes com noites livres no Inventário Luxtory →
+  calendário) e `/titular/luxplus/revisao` (revisão, pagamento, confirmação e recibo). Entrada na Área do Titular só com
+  K5 e K8 ativas e ao menos uma representação; com o mecanismo fechado as rotas respondem "indisponível".
+- **Seleção.** Calendário do Direct reutilizado (`InventoryPeriodCalendar`, rota de revisão e rótulos próprios): só noites
+  seladas, futuras, livres no Inventário e com PRL vigente; saída exclusiva; de 1 noite até o limite técnico do PRL (366),
+  sem o limite de 14 noites nem a antecedência do Direito de Uso. Nada é travado durante a revisão ou o pagamento.
+- **Revisão.** Prévia do servidor: Second Home, entrada, saída, noites, PRL do período, desconto Luxplus publicado (0%
+  inclusive), valor economizado e preço final em reais; termos da política `luxplus` vigente e aceite obrigatório. Sem
+  desconto, PRL ou política vigente → "condições não publicadas", nunca desconto zero presumido. Créditos não aparecem
+  como meio de pagamento; nenhuma taxa adicional.
+- **Tentativa.** Chave derivada de nonce, ator e período (padrão do Direct), gravada no endereço antes do pedido de
+  pagamento; a mesma chave serve à confirmação. A tentativa retomada reconstrói a revisão das versões imutáveis da
+  intenção (PRL por noite e versão do desconto) e do valor do pagamento. Estados exibidos: pagamento em processamento;
+  pagamento aprovado, aguardando confirmação; recusado; confirmada (só com o COMMIT); recuperação financeira solicitada,
+  estorno em processamento, estorno concluído (só com o PSP) ou estorno falho.
+- **Recibo e Booking.** Após o COMMIT: número da reserva, período, preço pago e desconto aplicado. Lista e detalhe de
+  `/titular/reservas` incluem o canal `luxplus` ("Luxplus") pela RLS da party compradora, também sem holding no destino;
+  o detalhe mostra "Compra Luxplus" (settlement e snapshot da operação). Sem cancelamento, convidados ou regra de uso
+  próprio.
+- **Notificação (REQ-097).** Consumidor `booking_luxplus_notification` do evento `booking.luxplus_confirmed`, no job
+  `outbox` existente: um aviso "Reserva Luxplus confirmada" para a party do evento, só com reserva, Second Home e período.
+- **Implementação.** `booking/presentation/{luxplus-pages,luxplus-checkout,luxplus-read,luxplus-format,luxplus-paths,
+  luxplus-notification-copy}`, `booking/application/luxplus-consumers.ts`; leitura em `own-use-lifecycle-read.ts`. Provas:
+  `tests/features/booking/luxplus-journey.db.test.ts`, `luxplus-format.test.ts` e `tests/e2e/luxplus-purchase.spec.ts`.

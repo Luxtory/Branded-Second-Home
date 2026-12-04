@@ -62,3 +62,11 @@ export {
   createWithdrawRequestProductionHandler,
   requestDependencies,
 } from './presentation/request-handlers';
+// W24: o Luxplus divide os limites das superfícies Luxchange (`read` para prévia, `send` para pagamento; plano W24 §8).
+export {
+  productionRequestQuota,
+  quotaRefusal,
+  type RequestQuota,
+} from './presentation/request-quota';
+// W24: o Luxplus (booking) reutiliza o calendário de noites do Inventário do Direct, com rota e rótulos próprios.
+export { DirectCalendar as InventoryPeriodCalendar } from './presentation/direct-calendar';

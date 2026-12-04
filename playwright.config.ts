@@ -22,6 +22,8 @@ const OWN_USE_SPECS = '**/own-use-*.spec.ts';
 // W20: o depósito publica multiplicador e validade globais e liga K4/K6 no banco descartável; roda depois de todos os
 // outros projetos (o E2E da W16 exige esses parâmetros "Ausentes" e o da W17 liga/desliga a K4).
 const LUXCHANGE_SPECS = '**/luxchange-*.spec.ts';
+// W24: o Luxplus liga K5/K8 e publica o desconto global no mesmo banco descartável; roda no mesmo projeto serial.
+const LUXPLUS_SPECS = '**/luxplus-*.spec.ts';
 
 // E2E sobre o build de produção (npm run test:e2e = next build && playwright test), com o Chrome do sistema. O
 // servidor sobe o PostgreSQL embutido com as migrations e a autenticação de teste (tests/support/e2e-server.mjs).
@@ -38,7 +40,7 @@ export default defineConfig({
     { name: 'seed', testMatch: [SEED_SPECS], dependencies: ['setup'], use: { channel: 'chrome' } },
     {
       name: 'chrome',
-      testIgnore: [IGNORED, WEBKIT_SPECS, OWN_USE_SPECS, LUXCHANGE_SPECS],
+      testIgnore: [IGNORED, WEBKIT_SPECS, OWN_USE_SPECS, LUXCHANGE_SPECS, LUXPLUS_SPECS],
       dependencies: ['seed'],
       use: { channel: 'chrome' },
     },
@@ -53,7 +55,7 @@ export default defineConfig({
     },
     {
       name: 'chrome-luxchange',
-      testMatch: [LUXCHANGE_SPECS],
+      testMatch: [LUXCHANGE_SPECS, LUXPLUS_SPECS],
       testIgnore: [IGNORED],
       dependencies: ['chrome', 'chrome-own-use'],
       workers: 1,

@@ -63,6 +63,8 @@ channels:
         $ref: '#/components/messages/LuxchangeRequestAccepted'
       luxchangeDirectConfirmed:
         $ref: '#/components/messages/LuxchangeDirectConfirmed'
+      bookingLuxplusConfirmed:
+        $ref: '#/components/messages/BookingLuxplusConfirmed'
 
 operations:
   publishOutboxEvent:
@@ -416,6 +418,24 @@ components:
                 const: luxchange.direct_confirmed
               payload:
                 $ref: '#/components/schemas/LuxchangeDirectConfirmedPayload'
+    BookingLuxplusConfirmed:
+      name: booking.luxplus_confirmed
+      title: Compra Luxplus confirmada (REQ-070, REQ-097)
+      description: |
+        Gravado no commit de buy_luxplus, com dedup_key booking.luxplus_confirmed:<booking_id>, junto da reserva, das
+        ocupações, do snapshot e do settlement luxplus. Pagamento aprovado sem esse commit não emite o evento. O webhook e
+        a conciliação continuam restritos aos efeitos financeiros. W24/E3: o consumidor booking_luxplus_notification
+        grava, uma vez por evento, a notificação da party compradora (REQ-097), só com reserva, Second Home e período.
+      contentType: application/json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/OutboxEnvelope'
+          - type: object
+            properties:
+              type:
+                const: booking.luxplus_confirmed
+              payload:
+                $ref: '#/components/schemas/BookingLuxplusConfirmedPayload'
     OutboxEvent:
       name: OutboxEvent
       title: Envelope de evento do outbox
@@ -423,6 +443,16 @@ components:
       payload:
         $ref: '#/components/schemas/OutboxEnvelope'
   schemas:
+    BookingLuxplusConfirmedPayload:
+      type: object
+      additionalProperties: false
+      required: [booking_id, party_id, second_home_id, checkin, checkout]
+      properties:
+        booking_id: { type: string, format: uuid }
+        party_id: { type: string, format: uuid }
+        second_home_id: { type: string, format: uuid }
+        checkin: { type: string, format: date }
+        checkout: { type: string, format: date }
     LuxchangeDirectConfirmedPayload:
       type: object
       additionalProperties: false

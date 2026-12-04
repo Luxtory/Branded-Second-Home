@@ -35,6 +35,7 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = {
   ERR_DEPOSIT_TERMS_CHANGED: 409,
   ERR_REQUEST_TERMS_CHANGED: 409,
   ERR_DIRECT_TERMS_CHANGED: 409,
+  ERR_LUXPLUS_TERMS_CHANGED: 409,
 };
 
 /** Resposta no schema `Error` do OpenAPI, com a causa funcional em pt-BR (REQ-098). */

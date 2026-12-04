@@ -33,6 +33,23 @@ describe('códigos de erro (TECH-056)', () => {
     // Vínculo e ativação só falham por bug ou forja: não são recusa funcional.
     expect(rejectionForConstraint('booking_write_binding')).toBeNull();
     expect(rejectionForConstraint('booking_not_activated')).toBeNull();
+    // W24 (migration 76): recusas funcionais do Luxplus; completude e efeitos só falham por bug ou forja.
+    expect(rejectionForConstraint('luxplus_revision')).toBe('ERR_LUXPLUS_TERMS_CHANGED');
+    expect(rejectionForConstraint('billing_payment_luxplus_amount')).toBe(
+      'ERR_LUXPLUS_TERMS_CHANGED',
+    );
+    expect(rejectionForConstraint('luxplus_future')).toBe('ERR_CAPACITY_UNAVAILABLE');
+    expect(rejectionForConstraint('luxplus_membership_ineligible')).toBe(
+      'ERR_MEMBERSHIP_INELIGIBLE',
+    );
+    expect(rejectionForConstraint('luxplus_payment_binding')).toBe('ERR_PAYMENT_FAILED');
+    for (const technical of [
+      'luxplus_booking',
+      'luxplus_finance',
+      'luxplus_side_effect',
+      'luxplus_settlement',
+    ])
+      expect(rejectionForConstraint(technical)).toBeNull();
   });
 
   it('[TECH-056] os índices do 03 §3.2 mapeiam pelo nome exato: ocupação e custódia (W10)', () => {
@@ -70,6 +87,7 @@ describe('códigos de erro (TECH-056)', () => {
       'ERR_DEPOSIT_TERMS_CHANGED',
       'ERR_REQUEST_TERMS_CHANGED',
       'ERR_DIRECT_TERMS_CHANGED',
+      'ERR_LUXPLUS_TERMS_CHANGED',
     ]);
     expect(ERROR_CODES.slice(-PRODUCT_ERROR_CODES.length)).toEqual([...PRODUCT_ERROR_CODES]);
     for (const code of PRODUCT_ERROR_CODES) expect(TECH_056_ERROR_CODES).not.toContain(code);
