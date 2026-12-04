@@ -600,6 +600,23 @@ export async function setE2eLuxchangeRequest(open) {
 }
 
 /**
+ * K5 e K8 (`payments`, `luxplus`; W24) só no banco descartável do E2E: ligam para a jornada real do Luxplus e, ao
+ * fechar, saem só as linhas desta wave (K5 continua com quem a abriu, como `setE2eLuxchangeRequest`). Nunca em
+ * Production (a validação recusa qualquer banco não descartável).
+ */
+export async function setE2eLuxplus(open) {
+  const url = disposableOwnerUrl();
+  await withClient(url, (client) =>
+    client.query(
+      open
+        ? `INSERT INTO app.capability_activation VALUES ('payments', now(), 'e2e:fixture'),
+             ('luxplus', now(), 'e2e:fixture') ON CONFLICT DO NOTHING`
+        : `DELETE FROM app.capability_activation WHERE capability = 'luxplus'`,
+    ),
+  );
+}
+
+/**
  * Parâmetros da Request publicados agora (fato do fixture, W21), só no banco descartável, pelo mesmo caminho de
  * `publishE2eDepositParameters`: multiplicador, validade, Taxa de intermediação (percentual e mínimo em centavos) e prazo
  * de resposta em horas. Versões novas: o spec não depende do que os anteriores publicaram.
