@@ -1,6 +1,6 @@
 # W25 — Locação externa
 
-**Status (2026-12-04):** E0 documental revisada pela auditoria C0b (§0). D1–D5 aguardam ratificação do fundador;
+**Status (2026-12-04):** E0 documental revisada pelas auditorias C0b e C0c (§0). D1–D5 aguardam ratificação do fundador;
 **E1 não autorizada**. Nenhuma migration, código funcional, endpoint, capability ou alteração de Production.
 **Base:** `main` `492099aaa3f02039b7f98cbc5a62ca4e10bbea4b` (W24 publicada pelo #116; CI `47375905575`), 76 migrations
 em Production (última `20261203182031`), capabilities sem linha, invariantes `booking`/`billing`/`credit`/`luxchange`
@@ -27,6 +27,9 @@ aos canônicos; onde divergiu, foi corrigido abaixo.
 | A5 | O E0 adiou a notificação de confirmação. REQ-097 exige notificar a confirmação de reserva e o resultado da Request, e a W24 a entregou pela outbox. | `02` REQ-097; consumidor `booking_luxplus_notification`; `requestClosedEvent`. | Notificação entra na E3 por reuso (§3). |
 | A6 | A D1 do E0 tratava o bruto como valor único e ignorava a retenção do canal. A ADR-0034 fixa `money` = bruto pago pelo locatário e `remuneration` = líquido do Titular. | ADR-0034 §1; `assertRentalFunded`. | D1 separa bruto, retenção do canal e valor repassado (§2). |
 | A7 | A D2 aceitava rótulo livre de canal: a unicidade da referência externa falharia com grafias diferentes, e o padrão das ações Admin exige base registrada (`authorization_ref`). | `03` TECH-051 (Admin + base registrada); `app.parameter.authorization_ref`. | Código normalizado, referência com formato fechado, unicidade e `authorization_ref` (§2). |
+| A8 (C0c) | A D1 previa taxa por Second Home, mas as chaves econômicas são **globais**: `set-parameter.ts` só aceita Second Home para `guest_rules`, `ECONOMIC_PARAMETER_UNITS` lista chaves globais e `postgres-economic-terms-store.ts` lê `app.parameter_at(key, NULL, at)`. A política também é global (`UNIQUE (mechanism, effective_from)`; `publish_policy` sem Second Home). | ADR-0032 §6; W24 D1 (`luxplus_discount_rate` global). | Taxa global única (D1); chave criada já na migration 77, porque a oferta vincula a versão. |
+| A9 (C0c) | Com taxa `0` publicada, o settlement `rental` seria `0`; com repasse mínimo, o líquido pode arredondar para `0`. As duas situações violam `billing_settlement_amount CHECK (amount_minor BETWEEN 1 AND …)`. | `20261123032330_billing_payments.sql:244`. | `rental` só é gravado quando a comissão ≥ 1; líquido < 1 → recusa (D1). |
+| A10 (C0c) | A rotina interna `closeLocked` encerra uma Request por vez (Garantia classe 7, depois Fee classe 8). Chamada em laço para várias Requests, violaria a ordem da TECH-053. | `close-request.ts` (`closeLocked`); `create-direct.ts` (lotes e pagamentos em lote). | Interface pública com travas em lote (D5-b). |
 
 ## 1. Escopo recomendado
 
@@ -89,11 +92,32 @@ por invariante.
 - `titular_net` = repasse − comissão.
 
 **Settlements:**
-- `rental`, sem beneficiário: a comissão;
-- `titular_net`, com beneficiário = party ofertante: o líquido.
+- `rental`, sem beneficiário: a comissão, gravada só quando ≥ 1 unidade mínima (taxa `0` publicada → nenhuma linha
+  `rental`; A9);
+- `titular_net`, com beneficiário = party ofertante: o líquido. Líquido < 1 → recusa `ERR_VALIDATION`.
 
-A soma dos dois é exatamente o repasse, que nunca excede o bruto. Por isso o settlement **nunca supera** o recurso
+A soma das linhas é exatamente o repasse, que nunca excede o bruto. Por isso o settlement **nunca supera** o recurso
 devido, e `assertRentalFunded` (líquido ≤ bruto) vale por construção.
+
+**Obrigação apurada ≠ dinheiro recebido.** O repasse é o valor que o canal **deve** à Luxtory pela estadia, segundo o
+extrato declarado. Os settlements são obrigações apuradas no ato da confirmação (TECH-083). O produto não registra o
+recebimento do canal, a conciliação nem o pagamento ao Titular (`03` §15). Esses passos são operacionais, e a
+divergência entre devido e recebido só é corrigível com a P-11 (§7).
+
+**Escopo da taxa (A8): global única, como `luxplus_discount_rate`.**
+- Uma chave nova `rental_commission_rate` em `ECONOMIC_PARAMETER_UNITS`, com a mesma unidade `[0, 1)` da W24, lida por
+  `app.parameter_at(key, NULL, at)` e publicada por `set_parameter` com `second_home_id = null`.
+- Nenhuma extensão do Pricing.
+- **Necessidade comercial × preferência técnica:**
+  - Nenhum documento canônico exige taxa por Second Home (TECH-030 só prevê "taxas/comissões de locação"), e a
+    política `rental_external`, que já define os efeitos econômicos, é global. Taxa por Second Home seria necessidade
+    comercial apenas se o fundador declarar condições distintas por Second Home ou por Brand Partner.
+  - Nesse caso, a menor extensão (B) seria: aceitar Second Home para essa chave em `set_parameter`, ler
+    `parameter_at(key, second_home_id, at)` só para ela, sem herança do global, e gravar a versão no snapshot. Isso toca
+    o leitor de termos usado pelas W21–W24, por isso **não** é recomendado sem essa declaração.
+- **A E1 depende desta definição:** a oferta vincula a versão da taxa (D3). A chave entra na migration 77 e a ausência
+  de versão vigente recusa a oferta (`ERR_PARAMETER_MISSING`). A E1 **não** depende da base da comissão, da semântica de
+  bruto e retido nem de valor publicado (os testes publicam versões nas fixtures).
 
 **Fora do produto e auditável:**
 - A retenção do canal fica registrada no `rental_contract`, sem settlement, porque não é obrigação da Luxtory.
@@ -110,8 +134,8 @@ devido, e `assertRentalFunded` (líquido ≤ bruto) vale por construção.
 **O fundador ratifica (decisão comercial mínima):**
 - (1) bruto e retido como dois valores declarados;
 - (2) base da comissão = repasse (alternativa: bruto, com recusa se o líquido ficar negativo);
-- (3) uma taxa única por Second Home cobrindo gestão e comissão Luxtory, faixa `[0, 1)`, ausente →
-  `ERR_PARAMETER_MISSING`, `0` só se publicado, valor publicado pelo runbook (P-5);
+- (3) uma taxa **global** única cobrindo gestão e comissão Luxtory, faixa `[0, 1)`, ausente →
+  `ERR_PARAMETER_MISSING`, `0` só se publicado, valor publicado pelo runbook (P-5), nunca fixado pelo plano;
 - (4) nenhum tributo deduzido no produto.
 
 **Se a Luxtory precisar reter tributo no produto, a E2 fica em HOLD** até a regra ser definida.
@@ -121,7 +145,9 @@ devido, e `assertRentalFunded` (líquido ≤ bruto) vale por construção.
 A confirmação recebe quatro campos, todos obrigatórios:
 - `channel`: código normalizado `^[a-z0-9][a-z0-9_-]{1,39}$`;
 - `external_reference`: identificador opaco da reserva no canal, `^[A-Za-z0-9._:/#-]{1,120}$`. Sem espaço nem `@`, o
-  formato já impede nome e e-mail;
+  formato **reduz** o risco de nome e e-mail, mas não garante ausência de dado pessoal: um número de documento passaria.
+  A proteção real é estrutural (nenhum campo para o locatário, P-6), somada à instrução do runbook e da tela Admin e à
+  auditoria;
 - `authorization_ref`: base registrada, ≤ 255 caracteres, mesmo contrato de `set_parameter`/`publish_policy`, que
   aponta o acordo ou extrato que autoriza o canal;
 - o bruto e o retido da D1.
@@ -129,17 +155,31 @@ A confirmação recebe quatro campos, todos obrigatórios:
 Garantias:
 - `UNIQUE (channel, external_reference)` em `rental_contract` impede confirmar duas vezes a mesma reserva externa,
   inclusive com chaves de idempotência diferentes.
-- O responsável fica em `operation.actor_user_id` (staff com MFA) e na auditoria.
+- A unicidade é permanente: a reserva externa confirmada não volta a ser usada, nem após uma futura correção da P-11.
+- **Papel:** Admin com MFA (TECH-050) e base registrada (TECH-051). `confirm_rental` não está entre os commands que
+  exigem autorização independente de uso único (TECH-051).
+- O responsável fica em `operation.actor_user_id` e na auditoria.
 
 Sem catálogo e sem integração. A autorização do canal (BR-251/BR-258) é ato da Luxtory, registrado na própria
 confirmação Admin pela `authorization_ref`. Um catálogo ou parâmetro de canais seria regra sem fonte no `02`, e a
 TECH-030 restringe parâmetros a valores autorizados no `01`/`02`. Só se justificaria se o fundador exigir bloqueio
 preventivo de canais.
 
-### D3 — Termos vinculados na oferta (exigência canônica, não preferência)
+### D3 — Termos vinculados na oferta
 
-A oferta vincula a versão vigente da política `rental_external` e a versão de `rental_commission_rate`, exibidas e
-aceitas pelo Titular antes de ofertar.
+**O que a PD-009 exige:**
+- política `rental_external` vigente;
+- política exibida e aceita antes da confirmação;
+- política vinculada à operação;
+- sem política, a confirmação é bloqueada (REQ-082).
+
+**O que é decisão adicional deste plano:**
+- (a) a aceitação ocorrer **na oferta**. A confirmação é ato assíncrono do Admin, sem o Titular presente, então a
+  oferta é o único momento em que o Titular aceita antes da confirmação sem fluxo novo de reaceite;
+- (b) vincular também a versão de `rental_commission_rate`. A taxa é parâmetro, não política; vinculá-la segue a W24
+  D3 e garante que o Titular nunca sofra dedução que não viu.
+
+A oferta vincula a versão vigente da política e a da taxa, ambas exibidas e aceitas pelo Titular antes de ofertar.
 
 A confirmação exige que **as versões vinculadas sejam as vigentes no instante do banco**. Versão nova com
 `effective_from` futuro só invalida a oferta quando entra em vigor. Se a versão mudou, o Titular oferta de novo.
@@ -179,11 +219,67 @@ São os atos incompatíveis já existentes: uso próprio Owner (W12), cancelamen
     gravação.
 - O estado `closed` só é **gravado** por um command da própria oferta sob a classe 2: na retirada, ou quando
   `authorize_rental` precisa das noites. A gravação registra motivo e a operação do fato como evidência.
-- Leitura literal alternativa (D5-a′): uso próprio, depósito e aceite travariam ofertas na classe 2 e as fechariam
-  com o padrão `pending`/`lock`/`rescan` do Direct. É compatível com a ordem da TECH-053, mas altera três commands
-  centrais (W12, W20, W22) e suas regressões.
 - Rejeitado: gatilho do ato alheio gravando a oferta, que é escrita fora da ordem de travas (ADR-0037 rejeitou o
   mesmo para compromissos).
+
+**D5-a e D5-a′ não são equivalentes.**
+
+| | D5-a (recomendada) | D5-a′ (leitura literal) |
+| --- | --- | --- |
+| Encerramento | lógico e exposto no commit do fato; gravado pelo próximo command da oferta | gravado no commit da confirmação incompatível |
+| Canônico | exige a exceção abaixo, emitida pela Luxtory | conforme o texto atual da TECH-024 |
+| Commands W12–W24 | nenhum | `create_own_use_booking` (W12, Owner), `deposit_capacity` (W20), `accept_request` (W22, capacidade solicitada e complemento); verificar na E1 se `select_luxtory_capacity` escreve em noite ofertável |
+| Predicado | necessário | **continua necessário**: cancelamento Co-Owner, Membership, holding, versões e período não são "confirmações" e não gravam o fechamento |
+| Custo e risco | duas tabelas e uma visão novas | classe 2, varredura, `40001` e guardas nos três fluxos mais usados; todo command futuro incompatível herda o encargo |
+
+A D5-a′ acrescenta só uma linha gravada para três causas, sem proteção adicional demonstrável (provas abaixo). Por
+isso a D5-a é recomendada, **condicionada à exceção**. Sem a exceção, a menor alternativa consistente é a D5-a′,
+alterando os três commands listados (a E1 volta a plano).
+
+**Exceção canônica proposta (texto para a Luxtory emitir como esclarecimento da TECH-024 no `03`; o plano não a
+cria):**
+
+> *Oferta sem compromisso econômico.* Para `rental_offer`, que não altera custódia, ocupação nem reserva e não carrega
+> Garantia, Fee, pagamento ou outro compromisso econômico, "fechar no mesmo commit" é satisfeito quando o fato
+> incompatível é registrado nesse commit e, a partir dele, a oferta é exposta e tratada como fechada por predicado
+> monotônico sobre fatos só-inserção com instante `≥ offered_at`. O estado fechado, com motivo e evidência, é
+> persistido pelo próximo command da própria oferta. Nenhuma leitura autorizada, command ou invariante trata como
+> efetiva uma oferta cujo predicado indique encerramento. A exceção não se aplica a Request, a compromisso do
+> complemento nem a objeto com efeito econômico.
+
+**Provas conceituais da D5-a (cada uma vira teste na E1):**
+1. **Leitura direta não expõe oferta encerrada como efetiva.**
+   - A coluna gravada (`recorded_state`) não é concedida a `authenticated`, como a concessão por coluna já usada em
+     `app.parameter`.
+   - Titular e Admin leem só a visão `security_invoker`, sob a RLS da base, que expõe `status` derivado.
+   - Teste: `SELECT` da coluna gravada por `authenticated` → negado.
+2. **O índice único não bloqueia indevidamente.**
+   - O índice cobre `rental_offer_night (second_home_id, stay_date) WHERE released_at IS NULL`.
+   - `authorize_rental` trava a ocupante (classe 2). Se o predicado indicar encerramento, grava `closed`, libera as
+     noites e insere a nova oferta na mesma transação. Se a ocupante ainda for efetiva, a recusa
+     `ERR_CAPACITY_UNAVAILABLE` é correta.
+   - Quem precisa da vaga a libera; nada depende de job.
+3. **A reativação de Membership não ressuscita a oferta.**
+   - O predicado é monotônico: todo motivo é fato só-inserção com instante `≥ offered_at` (histórico de Membership,
+     ocupação, transição de reserva, custódia fechada, versão substituída, que nunca volta a viger) ou é o relógio
+     (período iniciado).
+   - A reativação acrescenta um fato, mas não apaga a suspensão. Voltar exige nova oferta ("ato expresso", TECH-063).
+   - É a mesma prova que a TECH-024 exige para Requests ("fato registrado com instante `≥ sent_at`").
+4. **Fatos e travas bastam para decidir de forma determinística.**
+   - `authorize_rental`, `withdraw_rental_offer` e `confirm_rental` avaliam o predicado em nova instrução READ
+     COMMITTED, depois de travar: oferta (2), Membership `FOR SHARE` (3), Ação (4), noites (5), reserva e escopos de
+     política/parâmetro.
+   - Todo escritor de fato de encerramento toma trava conflitante: uso próprio, depósito, aceite e cancelamento travam
+     noite ou reserva; mudança de Membership trava a classe 3; publicação trava o escopo.
+   - Fato anterior fica visível; fato posterior espera e então encontra a ocupação ou a custódia e se recusa (ou é
+     prospectivo, como a suspensão).
+   - Obrigação registrada para a W28: `transfer_holding` precisa travar Ação/holding.
+5. **Não há janela de dupla confirmação.**
+   - A confirmação exige `recorded_state = 'open'` e predicado nulo sob a classe 2 exclusiva, e grava `confirmed`
+     (CHECK `open → confirmed`).
+   - Reforços: `uq_occupancy_active`, `booking_one_per_operation`, `UNIQUE (channel, external_reference)` e
+     idempotência.
+   - O estado derivado nunca autoriza confirmação, só a impede.
 
 **D5-b — Requests concorrentes da locação**
 
@@ -196,6 +292,23 @@ São os atos incompatíveis já existentes: uso próprio Owner (W12), cancelamen
 - Emite `requestClosedEvent`.
 - A completude no COMMIT recusa locação que deixe Request pendente sobre noite locada.
 - O job `close_ineligible_request` fica só como rede de segurança para causas alheias, como hoje.
+
+**Interface pública mínima do `luxchange` (C0c).** Arquivo novo `luxchange/application/concurrent-request-closure.ts`,
+exportado pelo `index.ts` como `concurrentRequestClosure`, em três passos que preservam a ordem da TECH-053:
+
+| Passo | Quando | Faz |
+| --- | --- | --- |
+| `claim(context, período)` | antes da classe 2 | `direct_pending_requests` + `lockRequests` (classe 1); devolve as Requests travadas (tipo opaco) |
+| `rescan(context, período, travadas)` | depois das noites (5) | `direct_rescan` → `40001` se houver Request fora do conjunto |
+| `close(context, travadas)` | depois da ocupação gravada | trava em lote os lotes da Garantia de todas (classe 7) e os pagamentos dos Fees (classe 8, `lockPayments`); depois, por Request: `insertClosing`, `releaseHold`, `reverseLuxchangeFee`, `requestClosedEvent` e auditoria; devolve os `refund_id` para processamento após o COMMIT pelo mecanismo existente (TECH-080) |
+
+- **Lote obrigatório (A10):** `closeLocked` trata uma Request por vez (classe 7, depois 8). Com duas ou mais, a
+  sequência 7→8→7 violaria a TECH-053. Por isso o passo `close` trava em lote, como o Direct (`consumeDirectCredits`
+  com `releasing` e `lockPayments` sobre todos).
+- **Preservado sem alteração:** `create-direct.ts`, os handlers de encerramento e as funções SQL. As funções genéricas
+  por período são chamadas, não copiadas.
+- O banco recebe só a inclusão de `confirm_rental` nas listas de origem (§3).
+- Teste obrigatório: duas Requests concorrentes, com e sem Garantia (`G = 0`), encerradas na mesma locação.
 
 ## 3. Reuso real e mudanças necessárias
 
@@ -217,8 +330,8 @@ São os atos incompatíveis já existentes: uso próprio Owner (W12), cancelamen
 
 | Camada | Mudança |
 | --- | --- |
-| Banco (E1, migration 77) | K9 `rental_external` no CHECK de `capability_activation` (sem linha); `rental_offer` (party, holding, Ação, Second Home, período, `booking_id` no Co-Owner, versões da D3, estado gravado `open → withdrawn \| closed \| confirmed`, `offered_at`); `rental_offer_night` (noite, custódia registrada, índice único parcial de oferta aberta por noite); `rental_offer_transition` só-inserção (motivo e evidência); `app.rental_offer_closure_reason` e visão de estado derivado; regras de escrita por command; RLS de leitura do Titular; ramos em `booking_invariant_breaches`. |
-| Banco (E2, migration 78) | `rental_contract` 1:1 com a reserva (canal, referência, `authorization_ref`, bruto, retido, sem party; `UNIQUE (channel, external_reference)`). Ramos de `confirm_rental` em `booking_open`, `date_occupancy_open`, `cession`/`ceded`, escritores de snapshot, guard de `operation` e `settlement_write`. Inclusão de `confirm_rental` nas listas de origem do encerramento pré-aceite (transição de fechamento, liberação de Garantia, reversão do Fee e estorno), como a W23 fez com `create_direct`. Chave `rental_commission_rate`. Transição `rental_external` só `advance`. Completude diferida no COMMIT; invariantes. |
+| Banco (E1, migration 77) | K9 `rental_external` no CHECK de `capability_activation` (sem linha); `rental_offer` (party, holding, Ação, Second Home, período, `booking_id` no Co-Owner, versões da D3, `recorded_state` `open → withdrawn \| closed \| confirmed` não concedido a `authenticated`, `offered_at`); `rental_offer_night` (noite, custódia registrada, `released_at`, índice único parcial `WHERE released_at IS NULL`); chave global `rental_commission_rate` em `parameter_key_check` (unidade `[0, 1)` da W24; A8); `rental_offer_transition` só-inserção (motivo e evidência); `app.rental_offer_closure_reason` e visão `security_invoker` com `status` derivado (única leitura autorizada); regras de escrita por command; RLS de leitura do Titular; ramos em `booking_invariant_breaches`. |
+| Banco (E2, migration 78) | `rental_contract` 1:1 com a reserva (canal, referência, `authorization_ref`, bruto, retido, sem party; `UNIQUE (channel, external_reference)`). Ramos de `confirm_rental` em `booking_open`, `date_occupancy_open`, `cession`/`ceded`, escritores de snapshot, guard de `operation` e `settlement_write`. Inclusão de `confirm_rental` nas listas de origem do encerramento pré-aceite (transição de fechamento, liberação de Garantia, reversão do Fee e estorno), como a W23 fez com `create_direct`. Chave da taxa no snapshot (`economic_snapshot_parameter`). Transição `rental_external` só `advance`. Completude diferida no COMMIT; invariantes. |
 | Aplicação | `booking/application`: `authorize-rental.ts`, `withdraw-rental-offer.ts`, `confirm-rental.ts` e leitura; `rental_external` em `BOOKING_ADVANCE_CHANNELS`. `luxchange` exporta uma função pública **nova** de encerramento por período que compõe as peças existentes; o Direct não é alterado. Billing e Pricing pelas interfaces públicas. |
 | Contratos | OpenAPI antes dos handlers: `POST /v1/rental-offers`, `POST /v1/rental-offers/{id}/withdraw`, `POST /v1/admin/rental-offers/{id}/confirm`, `GET /v1/rental-offers`, `GET /v1/admin/rental-offers`. AsyncAPI: `booking.rental_confirmed`. |
 | Docs | spec `booking` §13, `billing` §4.4, `pricing` (chave), STRIDE `booking`, CHANGELOG e runbook na E4. |
@@ -281,8 +394,8 @@ São os atos incompatíveis já existentes: uso próprio Owner (W12), cancelamen
 
 | Etapa | Objetivo | Testes indispensáveis | GO / HOLD |
 | --- | --- | --- | --- |
-| **E1 — Oferta** | Migration 77, `authorize_rental`, `withdraw_rental_offer`, leitura, OpenAPI da oferta. | `rental-offer.db.test.ts` com `luxtory_app` e sessões concorrentes: elegibilidade Owner/Co-Owner; complemento não recusa a oferta; cada motivo do predicado com instante `≥ offered_at`; estado derivado `closed` no commit de uso próprio, depósito, aceite e cancelamento **sem nenhuma alteração** nesses commands; oferta não altera custódia, ocupação, reserva ou ledger; oferta × oferta; retirada × retirada; K9 fechada → nada gravado; nenhuma escrita em leitura. Regressão focal W12, W13, W20–W24; `db:check` 77 up → down → up. | **GO** com oferta sem efeito sobre capacidade e ato incompatível nunca recusado. **HOLD** se algum command existente precisar mudar ou se o fundador escolher D5-a′. |
-| **E2 — Confirmação e economia** | Migration 78, `confirm_rental`, D1, D2, avanço, AsyncAPI, STRIDE. | `rental-confirm.db.test.ts`: efeito parcial impossível (antecipação da constraint, snapshot de outra transação); D1 (repasse, `HALF_UP`, soma = repasse ≤ bruto, taxa ausente/`0`/`≥ 1`, retido ≥ bruto); D2 (formato, unicidade com chaves diferentes); D3 (versão trocada e versão futura); corridas do §4 nas duas ordens; Request concorrente encerrada no commit com Garantia liberada, Fee revertido e estorno `pending`; `40001` da revarredura; completude recusa Request pendente; REQ-072; REQ-012; só `advance` em `rental_external`. Regressão: Request, Direct, Luxplus, Billing W19, cessão W20. | **GO** com um desfecho por oferta e nenhuma Request pendente ou aceitável sobre noite locada. **HOLD** sem D1/D2 ratificados. |
+| **E1 — Oferta** | Migration 77, `authorize_rental`, `withdraw_rental_offer`, leitura, OpenAPI da oferta. | `rental-offer.db.test.ts` com `luxtory_app` e sessões concorrentes: elegibilidade Owner/Co-Owner; complemento não recusa a oferta; cada motivo do predicado com instante `≥ offered_at`; estado derivado `closed` no commit de uso próprio, depósito, aceite e cancelamento **sem nenhuma alteração** nesses commands; oferta não altera custódia, ocupação, reserva ou ledger; oferta × oferta; retirada × retirada; K9 fechada → nada gravado; nenhuma escrita em leitura; as cinco provas da D5-a (coluna gravada negada a `authenticated`, vaga do índice liberada pela nova oferta, suspensão seguida de reativação mantém `closed`, fato concorrente nas duas ordens, nenhuma confirmação com predicado não nulo); taxa global ausente → `ERR_PARAMETER_MISSING`. Regressão focal W12, W13, W20–W24; `db:check` 77 up → down → up. | **GO** com oferta sem efeito sobre capacidade e ato incompatível nunca recusado. **HOLD** se algum command existente precisar mudar ou se o fundador escolher D5-a′. |
+| **E2 — Confirmação e economia** | Migration 78, `confirm_rental`, D1, D2, avanço, AsyncAPI, STRIDE. | `rental-confirm.db.test.ts`: efeito parcial impossível (antecipação da constraint, snapshot de outra transação); D1 (repasse, `HALF_UP`, soma = repasse ≤ bruto, taxa ausente/`0`/`≥ 1`, taxa `0` sem linha `rental`, líquido < 1 recusado, retido ≥ bruto); D2 (formato, unicidade com chaves diferentes); D3 (versão trocada e versão futura); corridas do §4 nas duas ordens; Request concorrente encerrada no commit com Garantia liberada, Fee revertido e estorno `pending`; duas Requests (uma com `G = 0`) na mesma locação sem violar a `LockSequence`; `40001` da revarredura; completude recusa Request pendente; REQ-072; REQ-012; só `advance` em `rental_external`. Regressão: Request, Direct, Luxplus, Billing W19, cessão W20. | **GO** com um desfecho por oferta e nenhuma Request pendente ou aceitável sobre noite locada. **HOLD** sem D1/D2 ratificados. |
 | **E3 — Telas e notificações** | Titular: ofertar (calendário Owner; detalhe da reserva Co-Owner), revisão da política e da taxa, estado derivado e retirada. Admin: ofertas efetivas e confirmação. Consumidor de notificação de `booking.rental_confirmed`; terminologia do `02` (REQ-100, REQ-101). | E2E focal: oferta, retirada, confirmação, isolamento entre parties; axe 390/1440 px, sem overflow 320–1920 px, toque a 390 px; notificação só após o commit. | **GO** com economia só no servidor. **HOLD** com dado de outra party ou valor calculado no cliente. |
 | **E4 — Evidência** | `npm run verify`, `npm run test:e2e`, `npm run trace -- --expect REQ-012,REQ-041,REQ-042,REQ-043,REQ-071,REQ-072`; CHANGELOG, runbook, PR draft. | Prova com K9 sem linha. | **GO técnico** com CI verde no SHA exato. Publicação só com instrução própria. |
 
@@ -311,8 +424,22 @@ São os atos incompatíveis já existentes: uso próprio Owner (W12), cancelamen
 - **Leitura da TECH-024 (D5-a):** se o fundador exigir gravação no commit alheio, a E1 é replanejada para D5-a′, com
   W12, W20 e W22 alterados e regressões ampliadas.
 - **Migrations sobre funções centrais e listas de encerramento:** mitigação por regressões focais W12–W24.
-- **Lacuna pré-existente da W24:** reservas `luxplus` não avançam no tempo (A4). Correção de uma linha mais teste
-  focal; requer autorização própria e não entra na W25 por padrão.
+- **Lacuna pré-existente da W24 (A4), confirmada no C0c:**
+  - **Causa:** `BOOKING_ADVANCE_CHANNELS` (`own_use`, `luxchange_request`, `luxchange_direct`) não contém `luxplus`.
+    `advanceCandidates` filtra por essa lista e `findAdvanceBooking` também; logo, nem o job nem um avanço pontual
+    encontram reserva Luxplus.
+  - **Impacto:** a reserva Luxplus fica `confirmed` depois do check-in e do check-out. O estado mínimo da REQ-096 fica
+    errado e a leitura do Titular mostra "Confirmada" indefinidamente. Não há efeito em Créditos, pagamento ou
+    settlement. Produção não é afetada hoje: K8 está fechada e não há reserva `luxplus`.
+  - **Escopo da correção:** acrescentar `luxplus` (e, na W25, `rental_external`) à constante. O banco já aceita só
+    `advance` no Luxplus (`booking_luxplus_transition_guard`). A reserva Luxplus tem o mesmo formato da Direct
+    (`party_id`, sem holding), que já avança.
+  - **Teste focal:** reserva Luxplus `confirmed → in_use → completed` pelo job, com relógio controlado; replay
+    idempotente; o no-show continua só `own_use`.
+  - **Regressão:** baixa, porque só amplia o conjunto varrido. Rodar as suítes de ciclo de vida W12, W22, W23 e W24.
+  - **Recomendação:** corrigir na E2 da W25, no mesmo commit da extensão para `rental_external`, **só com autorização
+    específica do fundador**; caso contrário, em branch própria.
+  - **Bloqueio:** a K8 (Luxplus) não deve ser ativada em Production antes da correção.
 
 ## 8. Referências da Luxtory2.0 (`c9f9a20`)
 
@@ -331,9 +458,16 @@ depende de D1, da política `rental_external` publicada (P-4), da taxa publicada
 
 ## 10. Decisão de entrada
 
-- **Ratificação:** GO para submeter D1–D5 revisadas ao fundador. Divergência canônica a decidir: a leitura da TECH-024
-  para ofertas (D5-a, recomendada) ou a leitura literal (D5-a′).
-- **E1:** GO técnico condicionado à ratificação de D3, D4 e D5-a e à autorização expressa. Com D5-a′, HOLD para
-  replanejamento.
-- **E2:** HOLD até D1 (os quatro itens) e D2 ratificados.
+- **Ratificação:** GO para submeter D1–D5 revisadas (C0c) ao fundador.
+- **Dependências reais da E1:**
+  - D1 só quanto ao **escopo** da taxa (global recomendado);
+  - D3;
+  - D4;
+  - D5 (a ou a′);
+  - para D5-a, a exceção da TECH-024 ratificada e emitida pela Luxtory no `03`;
+  - autorização expressa.
+  - A E1 **não** depende da fórmula da D1, da D2 nem de valores publicados.
+- **E1:** **HOLD** até essas dependências. Com D5-a e a exceção emitida → GO técnico. Com D5-a′ → replanejamento dos
+  três commands antes do GO.
+- **E2:** HOLD até D1 (os quatro itens) e D2 ratificados; correção do avanço Luxplus só com autorização específica.
 - **E3/E4:** dependem dos checkpoints anteriores.
