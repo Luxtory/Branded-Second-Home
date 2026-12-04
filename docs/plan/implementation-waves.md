@@ -1520,6 +1520,9 @@ como **histórico / posteriormente superado**; não resta wave paralelizável na
 - **Status E1 (2026-12-03):** D1–D3 ratificados; E1 concluída em branch (C1): migration 76
   `20261203182031_luxplus_integrity.sql`, K8 `luxplus` fechada, provas PostgreSQL de vínculo financeiro, completude,
   concorrência e Request. E2 aguarda autorização expressa.
+- **Status E2 (2026-12-03):** C1 aprovado (`9dc5b4b`, CI `47193278485`); E2 autorizada e implementada no PR #116 (draft):
+  contratos e rotas Luxplus, `buy_luxplus`, Billing com vínculo pelo settlement, Admin com desconto `0`. E3 aguarda
+  autorização expressa.
 - **Goal**: compra em dinheiro de noites do Inventário Luxtory, com preço congelado.
 - **IDs (dona)**: REQ-066, REQ-070. **TECH**: TECH-031, TECH-080, TECH-083.
 - **Scope (slices/files)**: `booking`, `billing`. `buy_luxplus` em `POST /v1/luxplus/purchases`: só Inventário;

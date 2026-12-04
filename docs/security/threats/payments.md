@@ -48,7 +48,15 @@ delegação). Servidor → PSP (saída). O papel `luxtory_app` é tratado como p
   órfão é recusado.
 - **Termos alterados após a cotação**: o banco recalcula o Fee com o snapshot; valor diferente → recusa → estorno.
 
-## 6. Residual risks
+### W24/E2 — Luxplus (2026-12-03)
+
+| Ameaça | Mitigação | Prova |
+| --- | --- | --- |
+| T-2401 Tampering — conciliação estorna compra Luxplus confirmada (pagamento sem Fee lido como órfão) | Dois vínculos legítimos no Billing: Fee não revertido ou settlement `luxplus` (`settlement.payment_id`); `lockPayment`, `paymentsNeedingRefund`, `reconciliationSummary` e o command `reconciliation` o reconhecem; `refund_open` também recusa (migration 76) | `luxplus-flow.db.test.ts` (conciliação após a compra; command direto → `ERR_STATE_TRANSITION`) |
+| T-2402 Tampering — pagamento de outra party, autor, tentativa, finalidade, valor ou versão confirma a compra | `matchesLuxplusPayment` e `recordLuxplusSettlement` sob a trava do pagamento; `settlement_write` e a constraint diferida conferem de novo | IDOR e conflito de chave; D3 com total igual |
+| T-2403 Repudiation/Tampering — nova cobrança após resposta perdida ou repetição | Mesma chave → mesma tentativa; consulta ao PSP pela chave local; conciliação nunca cria cobrança | resposta perdida; PSP sem registro |
+| T-2404 Tampering — confirmação e estorno concorrentes | Classe 8: o estorno vencedor impede o settlement (`payment_refunded`); a compra vencedora torna o estorno inválido | duas ordens com trava de cerca |
+
 
 - Servidor comprometido com a credencial do `luxtory_app`, após a ativação da K5, pode gravar `approved` sem o PSP ter
   aprovado (o banco não fala com o PSP). Mitigação futura: conciliação com o PSP real compara cada `approved` com a

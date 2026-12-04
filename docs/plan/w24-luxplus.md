@@ -1,7 +1,8 @@
 # W24 — Luxplus
 
-**Status:** C0b documental consolidado em 2026-12-03. D1–D3 aguardam ratificação do fundador; E1 aguarda autorização
-expressa. Nenhuma migration, código, contrato ou teste alterado neste C0b.
+**Status (2026-12-03):** D1–D3 ratificados pelo fundador. E1 concluída e C1 aprovado no SHA `9dc5b4b` (CI `47193278485`,
+success, cinco gates). **E2 em desenvolvimento** no PR #116 (draft), autorizada expressamente; E3 e E4 aguardam
+autorização. C0b documental consolidado em 2026-12-03.
 **Atualização E1 (C1, 2026-12-03):** D1, D2 e D3 ratificados pelo fundador, que autorizou exclusivamente a E1. Migration
 `20261203182031_luxplus_integrity.sql` (76ª) e provas `tests/migrations/luxplus.db.test.ts` em PostgreSQL descartável;
 hipótese Luxplus × Request provada sem encerrar Requests (§4). E2–E4 aguardam autorização expressa; Production intocada.
@@ -26,10 +27,10 @@ Owner e Co-Owner seguem a mesma regra (REQ-103).
 Não entram na W24: cancelamento, no-show ou reversão de compra Luxplus (P-11 segue dependência normativa do go-live);
 planos de Membership e prioridade por plano (P-5); PSP real; valores reais; ativação; W25.
 
-## 2. Decisões comerciais para ratificação
+## 2. Decisões comerciais (ratificadas em 2026-12-03)
 
-Recomendações técnicas do C0b. **Nenhuma é aprovação do fundador**; D1 e D2 definem CHECKs da migration da E1 e D3
-define a revalidação da E2. Sem ratificação, a E1 permanece em HOLD.
+Recomendações técnicas do C0b, **ratificadas pelo fundador em 2026-12-03**: D1 e D2 definem CHECKs da migration da E1 e
+D3 define a revalidação da E2.
 
 | ID | Recomendação | Alternativa | Avaliação |
 | --- | --- | --- | --- |
@@ -198,6 +199,12 @@ em duas fases, porta do PSP e fake, inbox, estornos, command e job `reconciliati
 
 ## 9. Decisão de entrada
 
-**GO técnico para o desenho; HOLD para a E1.** Antes da E1: ratificação de D1–D3 e autorização expressa do fundador.
+**E1 concluída (C1 aprovado em `9dc5b4b`); E2 autorizada e em desenvolvimento.** No C0b, o HOLD da E1 dependia da
+ratificação de D1–D3 e da autorização expressa do fundador, ambas obtidas em 2026-12-03.
 Ativação, PSP real, política, PRL e desconto reais, P-11 e D2 (backup) seguem para o go-live. Este C0b encerra com
 documentação.
+
+**Atualização E2 (C2, 2026-12-03):** contratos (`/v1/luxplus/purchases/preview`, `/payment`, `/v1/luxplus/purchases`;
+evento `booking.luxplus_confirmed`), command `buy_luxplus`, Billing com dois vínculos legítimos (Fee ou settlement
+`luxplus`), conciliação que nunca estorna compra apurada, Admin com `0` só em `luxplus_discount_rate` e código
+`ERR_LUXPLUS_TERMS_CHANGED`. Prova: `tests/features/booking/luxplus-flow.db.test.ts`. E3 aguarda autorização expressa.

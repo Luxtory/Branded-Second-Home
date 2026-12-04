@@ -962,3 +962,38 @@ os dados do convidado (P-6).
   → `ERR_PARAMETER_MISSING`; `guest_rules_changed` → `ERR_GUEST_RULES_CHANGED` (código de produto, 409). Tela
   `/titular/reservas/[bookingId]/convidados` (regras vigentes em parágrafos de texto; declaração por aceitação; regras
   mudadas → a página relê as atuais); seção "Convidados" no detalhe da reserva (confirmada ou em uso) e no detalhe Admin.
+
+## 12. Compra Luxplus: `buy_luxplus` (W24/E2)
+
+Plano: [`w24-luxplus.md`](../plan/w24-luxplus.md) (D1–D3 ratificados em 2026-12-03). Banco: migration 76
+(`20261203182031_luxplus_integrity.sql`, E1). IDs: REQ-070, REQ-066, REQ-097, REQ-103, PD-009, BR-240–BR-245, TECH-053/054,
+TECH-080–083, CONC-7.
+
+- **Superfície.** `POST /v1/luxplus/purchases/preview` (revisão), `POST /v1/luxplus/purchases/payment` (inicia ou consulta
+  a tentativa) e `POST /v1/luxplus/purchases` (confirma), com o mesmo corpo `{party_id, review}` e a mesma
+  `Idempotency-Key` no pagamento e na confirmação. Evento `booking.luxplus_confirmed` no COMMIT (AsyncAPI); a notificação
+  e as telas são da E3.
+- **Revisão.** Representação vigente com holding vigente, K5 e K8, Membership elegível, todas as noites livres no
+  Inventário Luxtory (mesmo predicado do Direct), PRL de cada noite, `luxplus_discount_rate` e política `luxplus`
+  vigentes. `review.revision` = intenção imutável (`version`, Second Home, período, política, versão do desconto e PRL por
+  noite); `amount_minor` vem de `app.luxplus_intent_price` — a única regra de preço, a mesma que o banco confere na
+  abertura do pagamento e no settlement. `discount_minor` = PRL total − preço.
+- **Pagamento (TECH-080).** `payment(pending)` com finalidade `luxplus` e a intenção, gravado depois de revalidar a
+  revisão na mesma transação e antes do PSP; nada reserva noites. Hash = finalidade, party, valor, moeda, autor, chave e
+  intenção canônica. Mesma chave com outro corpo → `ERR_IDEMPOTENCY_CONFLICT`; resposta perdida → consulta pela chave
+  (`findChargeByKey`), nunca nova cobrança.
+- **Command.** Delegação travada → K5/K8 → Membership `FOR SHARE` (classe 3) → noites (classe 5) → política, desconto e
+  PRL compartilhados com a revisão estrita → custódias (classe 6) → snapshot, reserva `luxplus` da party, uma ocupação
+  por noite → pagamento (classe 8) e settlement `luxplus` vinculado (`settlement.payment_id`) → COMMIT → outbox. Sem
+  Créditos, Fee, Direito de Uso, custódia nova ou remuneração do cedente.
+- **Estados da tentativa.** `payment_pending`, `awaiting_confirmation` (aprovado, ainda sem compra), `payment_failed`,
+  `confirmed` (só com reserva e settlement comitados) e `financial_recovery` (`requested`, `pending`, `succeeded`,
+  `failed`, com o código da recusa quando houver).
+- **Recusas.** Versão divergente, mesmo com total igual (D3) → `ERR_LUXPLUS_TERMS_CHANGED` (409): antes do PSP sem cobrança;
+  depois da aprovação a compra é recusada e a conciliação existente estorna, sem repricing nem cobrança complementar.
+  Capacidade perdida → `ERR_CAPACITY_UNAVAILABLE`; Membership → `ERR_MEMBERSHIP_INELIGIBLE`; pagamento não vinculável →
+  `ERR_PAYMENT_FAILED`; ausências → `ERR_PRL_MISSING`, `ERR_PARAMETER_MISSING`, `ERR_POLICY_MISSING`; K5/K8 fechadas → 503.
+- **Implementação.** `booking/application/{luxplus-quote,buy-luxplus,luxplus-flow}.ts`,
+  `infrastructure/postgres-luxplus-store.ts`, `presentation/{luxplus-production,luxplus-routes}.ts`. Prova:
+  `tests/features/booking/luxplus-flow.db.test.ts`.
+- **Fora da E2.** Cancelamento, no-show e estorno de compra confirmada (P-11); telas e notificação (E3).

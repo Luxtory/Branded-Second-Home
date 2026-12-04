@@ -225,6 +225,11 @@ durante Request pendente (EC-9, W21).
 MFA e deny por padrão; autoridade revalidada no banco; histórico append-only; PRL só pelo servidor; limite de 366
 noites por publicação e por leitura. STRIDE em [`threats/pricing.md`](../security/threats/pricing.md).
 
+**W24/E2 — preço Luxplus.** `luxplus_discount_rate` entra em `ECONOMIC_PARAMETER_UNITS` (unidade `discount`, `[0, 1)`). O
+preço `HALF_UP(PRL total × (1 − desconto))`, com um arredondamento só, existe uma vez: `app.luxplus_intent_price`
+(migration 76), lido pelo servidor em `postgresLuxplusPrice` sobre as versões da intenção. Não há segunda implementação
+em TypeScript que possa divergir do banco.
+
 ## 9. Observability
 
 Logs estruturados do executor com `correlation_id`; auditoria por publicação; sem PII.
