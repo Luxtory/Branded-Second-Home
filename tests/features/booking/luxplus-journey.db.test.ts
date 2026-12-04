@@ -273,7 +273,7 @@ describe('[REQ-070][REQ-096][REQ-097] W24/E3 — jornada Luxplus: leituras e not
     });
   });
 
-  it('[REQ-070] desconto publicado igual a zero: preço igual ao PRL; K8 fechada fecha a jornada', async () => {
+  it('[REQ-070] desconto publicado igual a zero: preço igual ao PRL; K5 ou K8 fechada fecha a jornada', async () => {
     await publishDiscount(c, '0');
     const member = await newRequester(f);
     const nights = await inventoryNights(f, [1_200n]);
@@ -285,14 +285,17 @@ describe('[REQ-070][REQ-096][REQ-097] W24/E3 — jornada Luxplus: leituras e not
       amount_minor: '1200',
     });
     expect(await luxplusOpen(c.h.db)).toBe(true);
-    await deactivate(c.h, 'luxplus');
-    try {
-      expect(await luxplusOpen(c.h.db)).toBe(false);
-      expect(
-        await readLuxplusStart(c.h.db, session(member), member.partyId, f.holder.homeId),
-      ).toMatchObject({ open: false, homes: [], calendar: null });
-    } finally {
-      await activate(c.h, 'luxplus');
+    // Closed publication (ADR-0035 §8): either capability alone keeps the journey unannounced.
+    for (const capability of ['luxplus', 'payments'] as const) {
+      await deactivate(c.h, capability);
+      try {
+        expect(await luxplusOpen(c.h.db)).toBe(false);
+        expect(
+          await readLuxplusStart(c.h.db, session(member), member.partyId, f.holder.homeId),
+        ).toMatchObject({ open: false, homes: [], calendar: null });
+      } finally {
+        await activate(c.h, capability);
+      }
     }
   });
 });
