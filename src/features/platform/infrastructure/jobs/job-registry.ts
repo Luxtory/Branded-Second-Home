@@ -6,6 +6,7 @@ import {
 import {
   createAdvanceBookingStatesJob,
   createFlagNoShowCandidatesJob,
+  createLuxplusConsumers,
   createOwnUseBookingConsumers,
 } from '@/features/booking/jobs';
 import { createReconciliationJob } from '@/features/billing/jobs';
@@ -53,6 +54,8 @@ export function createOutboxConsumers({
     // W20 — notificação da originação de Créditos pelo depósito Luxchange (spec luxchange §5.5); W21 — notificações
     // do envio e do encerramento da Request (spec luxchange §13.6) e o gatilho dos encerramentos por evento.
     ...createLuxchangeConsumers({ clock, onRequestClosureDue }),
+    // W24 — notificação da compra Luxplus confirmada (spec booking; REQ-097).
+    ...createLuxplusConsumers({ clock }),
   ]);
 }
 

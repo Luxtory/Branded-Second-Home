@@ -17,23 +17,42 @@ function monthsBetween(first: string, last: string) {
   return months;
 }
 
+/** Revisão de `[entrada, saída)` numa rota com os mesmos parâmetros da revisão Direct (`party`, `casa`, `entrada`, `saida`). */
+function periodReview(
+  path: string,
+  party: string,
+  home: string,
+  checkin: string,
+  checkout: string,
+) {
+  return `${path}?${new URLSearchParams({ party, casa: home, entrada: checkin, saida: checkout })}`;
+}
+
+/**
+ * Calendário de noites do Inventário Luxtory (W23). W24: o Luxplus reutiliza a mesma seleção com a própria rota de
+ * revisão e os próprios rótulos; sem esses props, o comportamento do Direct é o mesmo.
+ */
 export function DirectCalendar({
   dates,
   partyId,
   secondHomeId,
   maximumNights,
+  reviewPath,
+  labels,
 }: {
   readonly dates: readonly string[];
   readonly partyId: string;
   readonly secondHomeId: string;
   readonly maximumNights: number;
+  readonly reviewPath?: string;
+  readonly labels?: { readonly calendar: string; readonly empty: string };
 }) {
   const [month, setMonth] = useState(dates[0]?.slice(0, 7) ?? '');
   const [focus, setFocus] = useState<string | null>(null);
   const [checkin, setCheckin] = useState<string | null>(null);
   const [checkout, setCheckout] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
-  if (dates.length === 0) return <p className="lx-body">{text.noHomes}</p>;
+  if (dates.length === 0) return <p className="lx-body">{labels?.empty ?? text.noHomes}</p>;
   const available = new Set(dates);
   const lastDate = nextDay(dates.at(-1)!);
   const months = monthsBetween(dates[0]!, lastDate);
@@ -72,7 +91,7 @@ export function DirectCalendar({
       <div className="lx-calendar lx-calendar--prl">
         <RequestMonth
           id="direct"
-          caption={text.calendar}
+          caption={labels?.calendar ?? text.calendar}
           months={months}
           month={month}
           onMonth={setMonth}
@@ -101,7 +120,11 @@ export function DirectCalendar({
         {checkin !== null && checkout !== null ? (
           <a
             className="lx-button lx-button--primary"
-            href={luxchangePaths.directReview(partyId, secondHomeId, checkin, checkout)}
+            href={
+              reviewPath === undefined
+                ? luxchangePaths.directReview(partyId, secondHomeId, checkin, checkout)
+                : periodReview(reviewPath, partyId, secondHomeId, checkin, checkout)
+            }
           >
             {text.inspect}
           </a>

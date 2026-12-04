@@ -28,12 +28,12 @@ import {
 } from '../domain/own-use-lifecycle';
 
 /**
- * Leituras do ciclo da reserva na Área do Titular (W13 E4b; W23 E3; TECH-052). A RLS de `booking` prova o acesso
- * pela holding do uso próprio ou pela party do Direct. No mesmo instantâneo, o servidor completa os campos da tela,
- * inclusive o nome da Second Home quando a party do Direct não tem holding no destino.
+ * Leituras do ciclo da reserva na Área do Titular (W13 E4b; W23 E3; W24 E3; TECH-052). A RLS de `booking` prova o
+ * acesso pela holding do uso próprio ou pela party do Direct ou do Luxplus. No mesmo instantâneo, o servidor completa os
+ * campos da tela, inclusive o nome da Second Home quando a party compradora não tem holding no destino.
  */
 const LIFECYCLE_CAPABILITY = 'own_use_lifecycle';
-const TITULAR_BOOKING_CHANNELS = ['own_use', 'luxchange_direct'] as const;
+const TITULAR_BOOKING_CHANNELS = ['own_use', 'luxchange_direct', 'luxplus'] as const;
 const micros = (column: string) =>
   sql<string>`(extract(epoch FROM ${sql.ref(column)}) * 1000000)::bigint::text`;
 
@@ -73,6 +73,18 @@ export interface TitularBookingDetail extends TitularBookingItem {
   readonly nights: readonly PreviewNight[];
   readonly balances: readonly PreviewBalance[];
   readonly lifecycleOpen: boolean;
+  /** W24: compra Luxplus apurada (settlement e snapshot da operação que abriu a reserva); `null` nos outros canais. */
+  readonly luxplus: LuxplusPurchase | null;
+}
+
+export interface LuxplusPurchase {
+  /** Valor efetivamente pago (settlement `luxplus`), em centavos. */
+  readonly paidMinor: string;
+  /** PRL do período nas versões do snapshot. */
+  readonly prlTotalMinor: string;
+  /** Desconto do snapshot, canônico em `[0, 1)`. */
+  readonly discountRate: string;
+  readonly discountMinor: string;
 }
 
 export interface TitularCancellation {
@@ -276,6 +288,32 @@ async function cessionSource(
   return rows[0];
 }
 
+/** Fatos da compra Luxplus só para a reserva já provada pela RLS: settlement e versões do snapshot da mesma operação. */
+async function luxplusPurchase(
+  tx: DatabaseTransaction,
+  bookingId: string,
+): Promise<LuxplusPurchase | null> {
+  const { rows } = await sql<{ paid: string; prl_total: string | null; rate: string | null }>`
+    SELECT s.amount_minor::text AS paid,
+           (SELECT sum(p.amount_minor)::text FROM app.economic_snapshot_night n
+              JOIN app.prl p ON p.id = n.prl_id WHERE n.operation_id = b.opened_by_operation) AS prl_total,
+           (SELECT v.value FROM app.economic_snapshot_parameter sp
+              JOIN app.parameter v ON v.id = sp.parameter_id
+             WHERE sp.operation_id = b.opened_by_operation
+               AND sp.parameter_key = 'luxplus_discount_rate') AS rate
+      FROM app.booking b
+      JOIN app.settlement s ON s.operation_id = b.opened_by_operation AND s.kind = 'luxplus'
+     WHERE b.id = ${bookingId}::uuid AND b.channel = 'luxplus'`.execute(tx);
+  const row = rows[0];
+  if (row?.prl_total == null || row.rate === null) return null;
+  return {
+    paidMinor: row.paid,
+    prlTotalMinor: row.prl_total,
+    discountRate: row.rate,
+    discountMinor: (BigInt(row.prl_total) - BigInt(row.paid)).toString(),
+  };
+}
+
 async function detail(
   tx: DatabaseTransaction,
   row: Awaited<ReturnType<typeof authorizedBookings>>[number],
@@ -293,7 +331,7 @@ async function detail(
     ])
     .where('b.id', '=', row.id)
     .executeTakeFirstOrThrow();
-  const [facts, nights, balances, cancelledAt, activation, released] = await Promise.all([
+  const [facts, nights, balances, cancelledAt, activation, released, luxplus] = await Promise.all([
     serverFacts(tx, [row.id]),
     tx
       .selectFrom('app.second_home_date')
@@ -335,6 +373,7 @@ async function detail(
       .where('booking_id', '=', row.id)
       .where('released_at', 'is not', null)
       .executeTakeFirstOrThrow(),
+    row.channel === 'luxplus' ? luxplusPurchase(tx, row.id) : Promise.resolve(null),
   ]);
   const fact = facts.get(row.id)!;
   const cession =
@@ -370,6 +409,7 @@ async function detail(
       remaining: Number(balance.remaining),
     })),
     lifecycleOpen: row.channel === 'own_use' && activation !== undefined,
+    luxplus,
   };
 }
 

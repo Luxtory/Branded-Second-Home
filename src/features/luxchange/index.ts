@@ -68,3 +68,5 @@ export {
   quotaRefusal,
   type RequestQuota,
 } from './presentation/request-quota';
+// W24: o Luxplus (booking) reutiliza o calendário de noites do Inventário do Direct, com rota e rótulos próprios.
+export { DirectCalendar as InventoryPeriodCalendar } from './presentation/direct-calendar';

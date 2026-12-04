@@ -6,6 +6,7 @@ import { TitularInitialDrawList } from '@/features/ownership/presentation/initia
 import { TitularWalletSection } from '@/features/credits/presentation/wallet-page';
 import { TitularLuxchangeSection } from '@/features/luxchange/presentation/deposit-pages';
 import { TitularRequestsSection } from '@/features/luxchange/presentation/request-pages';
+import { TitularLuxplusSection } from '@/features/booking/presentation/luxplus-pages';
 
 export const metadata: Metadata = {
   title: titularMessages.metadata.area,
@@ -28,6 +29,7 @@ export default async function Page({
           <TitularWalletSection session={session} />
           <TitularLuxchangeSection session={session} />
           <TitularRequestsSection session={session} />
+          <TitularLuxplusSection session={session} />
         </>
       )}
     />
