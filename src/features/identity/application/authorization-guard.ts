@@ -60,13 +60,14 @@ async function authorize(
   if (spec.authority === 'grantee') return authorizeGrantee(deps, spec, actor, scope);
   if (spec.authority === 'invitee') return authorizeInvitee(deps, actor, scope);
   if (spec.authority === 'titular') return authorizeTitular(deps, actor, scope);
-  if (spec.authority === 'requester' || spec.authority === 'holder')
+  if (spec.authority === 'requester' || spec.authority === 'holder' || spec.authority === 'offerer')
     return authorizeRequestParty(deps, actor, scope);
   return DENY;
 }
 
 /**
- * Solicitante ou detentor (TECH-051): confirma a delegação vigente no escopo `party`. O handler e o banco conferem
+ * Solicitante, detentor ou ofertante (TECH-051; W25 `withdraw_rental_offer`): confirma a delegação vigente no escopo
+ * `party`. O handler e o banco conferem
  * o vínculo da party com a Request travada. Encerramentos não dependem de holding nem de Membership (ADR-0037 §10).
  */
 async function authorizeRequestParty(

@@ -13,6 +13,8 @@ export const ECONOMIC_PARAMETER_UNITS = {
   membership_base_annual_price: 'money',
   // W24 (D1/D2): desconto global Luxplus em [0, 1); `0` só quando publicado.
   luxplus_discount_rate: 'discount',
+  // W25 (D1): comissão global da locação externa em [0, 1); `0` só quando publicado.
+  rental_commission_rate: 'commission',
 } as const;
 export type EconomicParameterKey = keyof typeof ECONOMIC_PARAMETER_UNITS;
 export type EconomicParameterUnit = (typeof ECONOMIC_PARAMETER_UNITS)[EconomicParameterKey];

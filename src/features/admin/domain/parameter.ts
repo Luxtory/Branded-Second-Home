@@ -12,6 +12,8 @@ export const ECONOMIC_PARAMETER_KEYS = [
   'membership_base_annual_price',
   // W24 (D1/D2, fundador 2026-12-03): desconto global Luxplus em [0, 1).
   'luxplus_discount_rate',
+  // W25 (D1, fundador 2026-12-04): comissão global da locação externa em [0, 1).
+  'rental_commission_rate',
 ] as const;
 export type EconomicParameterKey = (typeof ECONOMIC_PARAMETER_KEYS)[number];
 
@@ -20,7 +22,10 @@ export type ParameterKey = (typeof PARAMETER_KEYS)[number];
 
 /** Tipo do valor canônico de cada chave econômica (o mesmo CHECK do banco, `admin_parameter_economic_keys`). */
 export const ECONOMIC_PARAMETER_TYPES: Readonly<
-  Record<EconomicParameterKey, 'decimal' | 'months' | 'fraction' | 'money' | 'hours' | 'discount'>
+  Record<
+    EconomicParameterKey,
+    'decimal' | 'months' | 'fraction' | 'money' | 'hours' | 'discount' | 'commission'
+  >
 > = {
   credit_multiplier: 'decimal',
   credit_validity_months: 'months',
@@ -29,6 +34,7 @@ export const ECONOMIC_PARAMETER_TYPES: Readonly<
   request_deadline_hours: 'hours',
   membership_base_annual_price: 'money',
   luxplus_discount_rate: 'discount',
+  rental_commission_rate: 'commission',
 };
 
 const VALUE_FORMAT: Readonly<
@@ -42,6 +48,8 @@ const VALUE_FORMAT: Readonly<
   money: /^[1-9][0-9]{0,14}$/,
   // Desconto em [0, 1), até 6 casas, canônico (o mesmo CHECK `parameter_discount_value` da migration 76).
   discount: /^(0|0\.[0-9]{0,5}[1-9])$/,
+  // Comissão em [0, 1), até 6 casas, canônica (o mesmo CHECK `parameter_commission_value` da migration 77).
+  commission: /^(0|0\.[0-9]{0,5}[1-9])$/,
   months: /^[1-9][0-9]{0,3}$/,
   hours: /^[1-9][0-9]{0,3}$/,
 };
@@ -51,13 +59,16 @@ export function isEconomicParameterKey(key: string): key is EconomicParameterKey
 }
 
 /**
- * Valor canônico válido para a chave econômica (zero e negativo recusados, BR-361). Única exceção: `0` publicado no
- * desconto Luxplus é compra sem desconto (D2); o tipo `discount` só existe nessa chave.
+ * Valor canônico válido para a chave econômica (zero e negativo recusados, BR-361). Exceções, cada uma com tipo próprio
+ * de uma só chave: `0` publicado no desconto Luxplus é compra sem desconto (W24, D2) e na comissão da locação é locação
+ * sem comissão Luxtory (W25, D1).
  */
 export function isEconomicParameterValue(key: EconomicParameterKey, value: string): boolean {
   const type = ECONOMIC_PARAMETER_TYPES[key];
-  return VALUE_FORMAT[type].test(value) && (value !== '0' || type === 'discount');
+  return VALUE_FORMAT[type].test(value) && (value !== '0' || ZERO_ALLOWED.has(type));
 }
+
+const ZERO_ALLOWED: ReadonlySet<string> = new Set(['discount', 'commission']);
 
 /** Moeda das chaves monetárias (só BRL no `01`); `null` nas demais. */
 export function parameterCurrency(key: ParameterKey): 'BRL' | null {

@@ -50,6 +50,27 @@ describe('códigos de erro (TECH-056)', () => {
       'luxplus_settlement',
     ])
       expect(rejectionForConstraint(technical)).toBeNull();
+    // W25 (migration 77): recusas funcionais da oferta de locação; completude, projeção e efeitos só falham por bug.
+    expect(rejectionForConstraint('rental_offer_night_open')).toBe('ERR_CAPACITY_UNAVAILABLE');
+    expect(rejectionForConstraint('rental_offer_period_started')).toBe('ERR_CAPACITY_UNAVAILABLE');
+    expect(rejectionForConstraint('rental_offer_still_effective')).toBe('ERR_CAPACITY_UNAVAILABLE');
+    expect(rejectionForConstraint('custody_rental_offer_source')).toBe('ERR_CAPACITY_UNAVAILABLE');
+    expect(rejectionForConstraint('custody_rental_offer_booking')).toBe('ERR_CAPACITY_UNAVAILABLE');
+    expect(rejectionForConstraint('rental_offer_membership_ineligible')).toBe(
+      'ERR_MEMBERSHIP_INELIGIBLE',
+    );
+    expect(rejectionForConstraint('rental_offer_terms')).toBe('ERR_RENTAL_TERMS_CHANGED');
+    expect(rejectionForConstraint('rental_offer_closing_binding')).toBe('ERR_PERMISSION');
+    expect(rejectionForConstraint('rental_offer_not_effective')).toBe('ERR_STATE_TRANSITION');
+    expect(rejectionForConstraint('conflict_rental_offer_closed')).toBe('ERR_STATE_TRANSITION');
+    for (const technical of [
+      'rental_offer_nights_complete',
+      'rental_offer_projection',
+      'rental_offer_side_effect',
+      'rental_offer_history_immutable',
+      'rental_offer_binding',
+    ])
+      expect(rejectionForConstraint(technical)).toBeNull();
   });
 
   it('[TECH-056] os índices do 03 §3.2 mapeiam pelo nome exato: ocupação e custódia (W10)', () => {
@@ -88,6 +109,7 @@ describe('códigos de erro (TECH-056)', () => {
       'ERR_REQUEST_TERMS_CHANGED',
       'ERR_DIRECT_TERMS_CHANGED',
       'ERR_LUXPLUS_TERMS_CHANGED',
+      'ERR_RENTAL_TERMS_CHANGED',
     ]);
     expect(ERROR_CODES.slice(-PRODUCT_ERROR_CODES.length)).toEqual([...PRODUCT_ERROR_CODES]);
     for (const code of PRODUCT_ERROR_CODES) expect(TECH_056_ERROR_CODES).not.toContain(code);
