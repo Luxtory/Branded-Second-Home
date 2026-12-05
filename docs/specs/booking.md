@@ -1052,3 +1052,40 @@ TECH-023, TECH-024 (`03` v3.21), TECH-051, TECH-053/054, TECH-063, CONC-6.
 - **Recusas.** `ERR_PERMISSION`, `ERR_MEMBERSHIP_INELIGIBLE`, `ERR_CAPACITY_UNAVAILABLE` (inclusive vaga com oferta ainda
   efetiva), `ERR_RENTAL_TERMS_CHANGED`, `ERR_POLICY_MISSING`, `ERR_PARAMETER_MISSING`, `ERR_NOT_FOUND` (oferta de outra
   party), `ERR_STATE_TRANSITION` (já encerrada).
+
+## 14. Confirmação da locação externa: `confirm_rental` (W25/E2)
+
+Plano: [`w25-locacao-externa.md`](../plan/w25-locacao-externa.md) §12 (D1, D2, D5-b). Banco: migration 78
+(`20261205175833_rental_confirmation.sql`). IDs: REQ-012, REQ-041, REQ-042, REQ-071, REQ-072, REQ-096, PD-006, PD-009,
+PD-012, BR-250–BR-261, BR-352, TECH-023, TECH-024 (`03` v3.21), TECH-031, TECH-033, TECH-051, TECH-053/054, TECH-071,
+TECH-080, TECH-083, CONC-6.
+
+- **Superfície.** `POST /v1/admin/rental-offers/{offerId}/confirm` (`confirm_rental`, Admin com AAL2 e base registrada,
+  `Idempotency-Key`). K9 `rental_external` sem linha → 503, nada gravado. Evento `booking.rental_confirmed` (só ids e
+  período); o consumidor de notificação e as telas são da E3.
+- **Entrada (D1, D2).** `second_home_id`, `channel` (código normalizado), `external_reference` (opaca, sem formato de
+  e-mail, documento ou telefone), `authorization_ref` (base registrada), `gross_amount_minor` (bruto pago pelo locatário),
+  `channel_retained_amount_minor` (retido pelo canal, menor que o bruto) e `currency` `BRL`. Nenhum campo do locatário.
+- **Pré-condições.** Oferta efetiva no instante transacional (estado gravado `open` **e** predicado nulo, D5-a), Membership
+  do ofertante `active` (`FOR SHARE`), versões da política e da comissão aceitas na oferta ainda vigentes (D3), nenhum
+  complemento efetivo sobre as noites (PD-012). Nada disso é decidido pelo estado gravado sozinho.
+- **Efeitos num único commit.** Transição `confirmed` da oferta (âncora: todo efeito exige a oferta confirmada pela
+  mesma operação); Co-Owner: transição `cession` da reserva ofertada e liberação `ceded` das ocupações de uso próprio, sem
+  movimento do Direito de Uso nem custódia nova (REQ-072); reserva `rental_external` com a holding (e a Ação) do
+  ofertante, sem party; uma ocupação por noite sobre a custódia registrada na oferta; `rental_contract`; snapshot
+  (política e comissão, nenhuma noite); settlements; encerramento das Requests concorrentes (D5-b).
+- **Apuração (D1).** Repasse = bruto − retido; comissão = HALF_UP(repasse × `rental_commission_rate`), uma vez, na
+  unidade mínima; líquido = repasse − comissão. `titular_net` (party ofertante) sempre; `rental` (Luxtory) só quando a
+  comissão é ≥ 1. Líquido < 1 → `ERR_VALIDATION`. A soma é exatamente o repasse. O banco recalcula pelos fatos do
+  contrato e pela versão do snapshot. Settlement é obrigação apurada, não dinheiro recebido nem repasse feito.
+- **Requests concorrentes (D5-b).** `concurrentRequestClosure` do `luxchange`: `claim` (classe 1, antes da oferta),
+  `rescan` (depois das noites; Request nova → `40001` e nova tentativa) e `close` (depois da ocupação: transições,
+  Garantias em lote na classe 7 por `releaseHolds`, Fees revertidos e estornos `pending` na classe 8). Os estornos são
+  processados depois do COMMIT pela conciliação existente.
+- **Ordem efetiva das travas (TECH-053).** Requests (1) → oferta (2) → Membership (3) → Ação (4) → noites (5) → reserva
+  → política e comissão (compartilhadas) → custódias (6, no gatilho da ocupação) → lotes (7) → pagamentos (8).
+- **Recusas.** `ERR_VALIDATION`, `ERR_PERMISSION`, `ERR_NOT_FOUND`, `ERR_STATE_TRANSITION` (oferta não aberta;
+  referência externa já usada no canal, mesmo com outra chave), `ERR_CAPACITY_UNAVAILABLE`, `ERR_MEMBERSHIP_INELIGIBLE`,
+  `ERR_RENTAL_TERMS_CHANGED`, `ERR_POLICY_MISSING`, `ERR_PARAMETER_MISSING`, `ERR_IDEMPOTENCY_CONFLICT`.
+- **Reserva confirmada.** Só avanço temporal (`rental_booking_transition`); o job `advance_booking_states` inclui
+  `rental_external` e, desde esta etapa, `luxplus` (lacuna da W24, achado A4). No-show, cancelamento e correção: P-11.

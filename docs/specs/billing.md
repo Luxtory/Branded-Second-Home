@@ -80,6 +80,14 @@ Pagamento, pendente ou aprovado, não toca custódia, ocupação, PRL nem Crédi
 `beneficiary_party_id` nulo = Luxtory. O relatório mostra cada categoria por moeda (quantidade e soma) e nunca soma
 categorias nem grupos; Brand Partner e margem do Investor nunca aparecem como receita Luxtory.
 
+**W24 e W25/E2 (acréscimo).** `luxplus` passou a ser gravável pela compra Luxplus (W24). Desde a migration 78, `rental` e
+`titular_net` são graváveis **só** por `confirm_rental` (W25/E2, plano D1), sem pagamento e com a K9 (não a K5):
+`titular_net` = repasse − comissão, beneficiária a party ofertante; `rental` = HALF_UP(repasse × `rental_commission_rate`),
+gravado só quando ≥ 1; soma = repasse = bruto − retido pelo canal, conferida pelo banco
+(`app.assert_rental_settlement`, `app.assert_rental_complete`). São obrigações apuradas: recebimento do canal,
+conciliação e repasse ao Titular ficam fora do produto (`03` §15) e qualquer correção depende da P-11. O texto do
+relatório Financeiro por categoria (hoje genérico para as categorias habilitadas) é ajustado na E3, junto das telas.
+
 ### 4.5 Conciliação (TECH-090, TECH-101)
 
 Item a item, idempotente, com chave `reconciliation:<tipo>:<id>:<execução>`:

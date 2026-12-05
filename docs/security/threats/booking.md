@@ -431,3 +431,22 @@ locatário (P-6), nenhum valor econômico no corpo.
 | T-2503 Tampering — oferta usada como efetiva depois de fato incompatível | Estado efetivo derivado (D5-a); `assert_rental_offer_effective` para efeitos futuros; estado gravado só por transição decidida pelo banco | provas 1–5 em `rental-offer.db.test.ts` |
 | T-2504 Information disclosure — estado ou oferta de outra party | RLS por delegação; `recorded_state` e colunas de encerramento não concedidos a `authenticated`; transição não legível | `42501` no estado gravado; outra party lê zero linhas |
 | T-2505 Denial of service — oferta bloquear capacidade ou outro mecanismo | A oferta não grava custódia nem ocupação; nenhum gatilho de outro mecanismo a consulta; corpo ≤ 4 KiB | uso próprio, cancelamento, depósito e aceite nunca recusados |
+
+### W25/E2 — confirmação da locação externa (2026-12-05, branch `feat/w25-locacao-externa`)
+
+Superfície nova: uma rota Admin (`POST /v1/admin/rental-offers/{offerId}/confirm`), a tabela `rental_contract` (RLS, sem
+leitura de `authenticated`), as categorias `rental`/`titular_net` graváveis e o evento `booking.rental_confirmed`. Valores
+declarados pelo Admin (bruto e retido) passam a gerar obrigação econômica.
+
+| Ameaça | Mitigação | Prova |
+| --- | --- | --- |
+| T-2506 Spoofing/Elevation — confirmação sem Admin, sem MFA ou sem base | Guard de staff com AAL2 (TECH-050); `assertTransactionalAdminAuthority` trava a atribuição; `authorization_ref` obrigatória e não pessoal; gatilho exige `role = admin` | runner Admin AAL2 nos testes; operação `confirm_rental` sem oferta confirmada → `rental_confirmation_binding` |
+| T-2507 Tampering — valores ou comissão alterados para desviar o líquido | Cálculo só no servidor (`rentalApportionment`) e recálculo pelo banco a partir do contrato e da versão do snapshot; soma = repasse; versão aceita na oferta (D3) | settlements divergentes → `rental_settlement_amount`; invariante `W25/rental_confirmation` |
+| T-2508 Repudiation — confirmação ou valor sem autor | `operation.actor_user_id`; auditoria da oferta e da reserva com bruto, retido, repasse, comissão e líquido; contrato imutável | `audit_log` por operação; `rental_contract_no_change` |
+| T-2509 Tampering/Repudiation — a mesma reserva externa confirmada duas vezes | `UNIQUE (channel, external_reference)` permanente, idempotência ADR-006, `booking_one_per_operation`, estado terminal da oferta | outra chave → `ERR_STATE_TRANSITION`, nada gravado |
+| T-2510 Information disclosure — dado pessoal do locatário | Nenhum campo do locatário; referência opaca sem formato de e-mail, documento ou telefone (`isNonPersonalReference`); evento só com ids; contrato sem leitura de Titular | e-mail e CPF na referência → `ERR_VALIDATION`; `42501` no contrato |
+| T-2511 Denial of service/Tampering — efeito financeiro parcial ou Request aceitável sobre noite locada | Um COMMIT; completude diferida (`assert_rental_complete`); Requests encerradas no mesmo commit, Garantias em lote (A11) e revarredura `40001` | falha injetada após o 1º estorno → nada sobrevive; três Requests (lote compartilhado, G = 0) encerradas |
+
+Risco residual: os valores são declarados pelo Admin a partir do extrato; cancelamento no canal sem a P-11 deixa a
+obrigação sem correção no software (a ativação da K9 em Production aguarda a P-11 ou um procedimento operacional
+aprovado).

@@ -3,6 +3,9 @@
 **Status (2026-12-04):** D1–D5 ratificadas pelo fundador (D1 com taxa global e zero permitido; D5-a com a exceção da
 TECH-024, incorporada no `03` v3.21). **E1 implementada em branch (checkpoint C1, §11)**: migration 77, `authorize_rental`,
 `withdraw_rental_offer`, leitura segura e OpenAPI. E2 não autorizada. Nenhuma alteração de Production nem capability ativa.
+**Status (2026-12-05):** C1 aprovado (`306c22c`, CI `47543183055`). **E2 implementada em branch (checkpoint C2, §12)**:
+migration 78, `confirm_rental`, encerramento das Requests concorrentes e correção autorizada do avanço Luxplus (§7). E3
+não autorizada. Production intacta, capabilities fechadas.
 **Base:** `main` `492099aaa3f02039b7f98cbc5a62ca4e10bbea4b` (W24 publicada pelo #116; CI `47375905575`), 76 migrations
 em Production (última `20261203182031`), capabilities sem linha, invariantes `booking`/`billing`/`credit`/`luxchange`
 vazias e nenhuma reserva `rental_external`, tabela/função `rental*` ou settlement (leituras de 2026-12-04, E0 e C0b).
@@ -507,3 +510,50 @@ Concorrência: oferta × oferta (barreira na trava da noite, revarredura `40001`
 
 **Veredito C1:** E1 GO técnico em branch; E2 depende de autorização expressa.
 
+
+## 12. E2 — confirmação e apuração; checkpoint C2 (2026-12-05)
+
+**Autorização (fundador, 2026-12-05):** E2 na branch W25 — migration 78, `confirm_rental`, contratos, cessão Co-Owner,
+snapshot e settlements, encerramento das Requests concorrentes (D5-b), avanço `rental_external` e correção pontual do
+avanço Luxplus (§7). Fora: merge, deploy, Production, K9/K8/K5, políticas ou comissões reais, integração, repasse, PSP,
+P-11, E3+.
+
+**Escopo entregue:** migration 78 (`20261205175833_rental_confirmation`), `confirm_rental` (Admin, AAL2, base
+registrada), `POST /v1/admin/rental-offers/{offerId}/confirm` (OpenAPI `confirmRental`), evento
+`booking.rental_confirmed` (AsyncAPI), `concurrentRequestClosure` (luxchange), `releaseHolds` (credits),
+`recordRentalSettlements` (billing), `rentalApportionment` (pricing) e `luxplus`/`rental_external` em
+`BOOKING_ADVANCE_CHANNELS`. Nenhum command das W12–W24 mudou; o Direct (`create-direct.ts`) não mudou.
+
+**Funções existentes redefinidas na 78 (corpo da 77 + ramo `confirm_rental`; o `down` restaura o corpo literal, conferido
+por comparação das 245 definições depois de up → down):** `rental_offer_transition_check`, `rental_offer_closing_complete`,
+`booking_open`, `date_occupancy_open`, `date_occupancy_release`, `booking_state_transition_check`,
+`assert_booking_closure_complete`, `assert_booking_complete`, `luxchange_request_transition_check`, `credit_entry_write`,
+`fee_charge_reversal_write`, `refund_advance`, `assert_luxchange_request_closing_complete`,
+`economic_snapshot_policy_write`, `economic_snapshot_operation_constraint`, `settlement_write`,
+`booking_invariant_breaches`. Novos: `rental_contract`, `rental_offer_confirmed_write`, `rental_settlement_amounts`,
+`assert_rental_complete`, `rental_breach`, `assert_rental_settlement`, `booking_rental_transition_guard`.
+
+**Decisões de implementação (análise crítica pedida):**
+
+| Orientação | Implementado | Por quê |
+| --- | --- | --- |
+| A11: liberar Garantias em lote | `releaseHolds` no `credits`, sobre o `lockAcceptanceLots` existente (W22): uma reivindicação da classe 7 para a união dos lotes, Garantia zero sem trava | Menor primitiva: reaproveita o método de travas do aceite; `releaseHold` e `settleRequestCredits` intactos. O teste unitário prova que o laço com `releaseHold` lança `LockOrderViolation` com lote compartilhado. |
+| Momento de `insertClosing` | Depois da ocupação `rental_external` (e da cessão, Co-Owner); antes das classes 7 e 8 | O banco exige a transição antes da liberação e da reversão (`credit_entry_write`, `fee_charge_reversal_write`). A transição só retrava a Request já travada na classe 1 (`FOR UPDATE` reentrante): não volta na ordem. O motivo é provado pela ocupação ou cessão da própria operação, como no Direct. |
+| Outras operações que reivindicam classes anteriores | Todas as travas dos gatilhos da confirmação (noites, Ação, reserva, política, comissão, custódia) são reentrantes e tomadas antes pelo command na ordem; Billing e settlements não travam classe | Conferido nos corpos das funções; a confirmação com três Requests e lote compartilhado comita sem `LockOrderViolation`. |
+| Estado `confirmed` como fim | Transição `confirmed` gravada **antes** dos efeitos, sob as travas 1–5 e o predicado reavaliado; todo efeito exige `app.rental_offer_confirmed_write(operação)` | O predicado D5-a fecharia a oferta assim que a cessão ou a ocupação da própria confirmação existisse; a âncora resolve sem exceção no predicado e impede efeito sem oferta confirmada. |
+| Snapshot grava bruto, retido, repasse, comissão e líquido (§2 D1) | Bruto e retido no `rental_contract` imutável (1:1 com a operação); comissão e líquido nos settlements; o banco recalcula a partir do contrato e da versão da taxa no snapshot | Sem duplicar valor derivado em outra tabela; snapshot genérico intacto (só a chave nova no CHECK). |
+| K5 nos settlements | `rental`/`titular_net` exigem a K9, não a K5 | Não há pagamento; as Requests encerradas continuam dispensando chaves (ADR-0037 §10), provado com K4, K5 e K7 fechadas. |
+| Complemento efetivo | Recusa no `booking_open` (todas as noites, antes de qualquer ocupação) e, no Co-Owner, pela guarda existente da cessão | A guarda de ocupação existente não cobre `rental_external`; checar todas as noites antes da primeira ocupação torna o resultado independente da ordem. |
+| Lista Admin de ofertas (§11) | Adiada para a E3 com a tela | Leitura sem consumidor seria código morto nesta etapa. |
+| Processamento dos estornos | `refund_ids` no resultado; a conciliação existente processa os `pending` | Nenhum job novo; a ação Admin da E3 pode disparar `processRefund` depois da resposta, como as ações da Request. |
+
+**Ordem efetiva das travas (TECH-053):** Requests do período (1) → oferta (2) → Membership do ofertante `FOR SHARE` (3) →
+Ação (4, Co-Owner) → noites (5) → reserva Co-Owner → revarredura (`40001`) → política e comissão (compartilhadas) →
+predicado e termos → transição `confirmed` → custódias (6, gatilho da ocupação) → cessão e liberação `ceded` → snapshot →
+reserva e ocupações → contrato → settlements → transições das Requests (linhas já na classe 1) → Garantias (7, uma vez) →
+pagamentos dos Fees (8, uma vez) → reversões e estornos → auditoria, outbox, COMMIT.
+
+**Pendências para a E3:** telas Titular/Admin (lista Admin de ofertas efetivas), consumidor de
+`booking.rental_confirmed`, texto do relatório Financeiro por categoria habilitada e disparo imediato dos estornos.
+**Pré-requisitos de ativação (inalterados):** P-4 (política publicada), P-5 (taxa publicada) e P-11 ou procedimento
+operacional aprovado antes da K9; K8 só depois desta correção do avanço.
