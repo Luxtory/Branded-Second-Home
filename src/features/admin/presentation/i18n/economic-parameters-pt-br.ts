@@ -50,6 +50,13 @@ export const economicParametersMessages = {
         'Preço Luxplus = PRL do período × (1 − desconto), arredondado uma vez. Zero publicado = preço igual ao PRL.',
       ref: '01 §25 · BR-243 · BR-244',
     },
+    rental_commission_rate: {
+      name: 'Comissão da locação externa',
+      unit: 'Percentual sobre o repasse do canal',
+      about:
+        'Gestão e comissão da Luxtory na locação externa, aceitas pelo Titular na oferta. Zero publicado = sem comissão.',
+      ref: '01 §26 · BR-253 · BR-260 · TECH-030',
+    },
   } satisfies Record<
     EconomicParameterKey,
     { name: string; unit: string; about: string; ref: string }
@@ -87,6 +94,8 @@ export const economicParametersMessages = {
       fractionHint: 'Percentual positivo até 100, com até 4 casas decimais (ex.: 2,5).',
       discount: 'Desconto (%)',
       discountHint: 'Percentual de 0 a menos de 100, com até 4 casas decimais. 0 = sem desconto.',
+      commission: 'Comissão (%)',
+      commissionHint: 'Percentual de 0 a menos de 100, com até 4 casas decimais. 0 = sem comissão.',
       money: 'Valor (R$)',
       moneyHint:
         'Valor em reais com até 2 casas (ex.: 1.234,56). Mais casas são recusadas, nunca arredondadas.',
@@ -96,6 +105,7 @@ export const economicParametersMessages = {
       hoursHint: 'Número inteiro positivo de horas.',
       error: 'Informe um valor positivo no formato indicado.',
       discountError: 'Informe um percentual de 0 a menos de 100 no formato indicado.',
+      commissionError: 'Informe um percentual de 0 a menos de 100 no formato indicado.',
     },
     effective_from: 'Início da vigência (opcional)',
     effectiveFromHint: 'Em UTC. Em branco: vale a partir da confirmação.',

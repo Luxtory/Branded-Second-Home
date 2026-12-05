@@ -162,7 +162,11 @@ export function EconomicParameterForm(props: {
             hint={text.fields.value[`${type}Hint`]}
             error={error(
               'value',
-              type === 'discount' ? text.fields.value.discountError : text.fields.value.error,
+              type === 'discount'
+                ? text.fields.value.discountError
+                : type === 'commission'
+                  ? text.fields.value.commissionError
+                  : text.fields.value.error,
             )}
           >
             {(fieldId, described, invalid) => (

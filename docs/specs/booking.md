@@ -1024,3 +1024,31 @@ TECH-080–083, CONC-7.
 - **Implementação.** `booking/presentation/{luxplus-pages,luxplus-checkout,luxplus-read,luxplus-format,luxplus-paths,
   luxplus-notification-copy}`, `booking/application/luxplus-consumers.ts`; leitura em `own-use-lifecycle-read.ts`. Provas:
   `tests/features/booking/luxplus-journey.db.test.ts`, `luxplus-format.test.ts` e `tests/e2e/luxplus-purchase.spec.ts`.
+
+## 13. Oferta de locação externa: `authorize_rental` e `withdraw_rental_offer` (W25/E1)
+
+Plano: [`w25-locacao-externa.md`](../plan/w25-locacao-externa.md) (D1–D5 ratificadas em 2026-12-04; §11). Banco: migration
+77 (`20261205010546_rental_offer.sql`). IDs: REQ-041, REQ-042, REQ-043, REQ-071, PD-009, BR-164–BR-171, BR-250–BR-261,
+TECH-023, TECH-024 (`03` v3.21), TECH-051, TECH-053/054, TECH-063, CONC-6.
+
+- **Superfície.** `POST /v1/rental-offers` (`authorize_rental`, Titular com Membership elegível) e
+  `POST /v1/rental-offers/{offerId}/withdraw` (`withdraw_rental_offer`, ofertante, sem Membership e sem K9), ambos com
+  `Idempotency-Key`. Funcionalidade fechada pela K9 `rental_external` (sem linha). Sem evento, sem tela (E3).
+- **Capacidade ofertável (D4).** Owner: noites `owner` livres de `[checkin, checkout)`. Co-Owner: uma reserva própria
+  inteira, confirmada, de uso próprio, com as noites `reserved_right` da mesma Ação. Período não iniciado. Request
+  pendente e complemento efetivo não recusam a oferta (TECH-024).
+- **Termos (D3, PD-009).** `policy_id` e `commission_rate_parameter_id` exibidos e aceitos antes de ofertar precisam ser os
+  vigentes no instante transacional; senão `ERR_RENTAL_TERMS_CHANGED`. Ausentes: `ERR_PARAMETER_MISSING` /
+  `ERR_POLICY_MISSING`. A E1 vincula as versões; não calcula settlement.
+- **Sem efeito (TECH-024).** Ofertar ou retirar nunca grava custódia, ocupação, reserva, transição de reserva, Direito de
+  Uso, Créditos ou settlement (conferido no COMMIT por `rental_offer_side_effect`) e nunca recusa ato de outro mecanismo.
+- **Estado efetivo (D5-a).** `app.rental_offer_effective_state`: o gravado, quando terminal; senão `closed` se
+  `app.rental_offer_closure_reason` provar período iniciado, Membership fora de `active`, holding encerrada, custódia
+  fechada, ocupação (Owner) ou transição da reserva (Co-Owner) com instante `≥ offered_at`, ou versão vinculada fora de
+  vigência. O estado gravado só muda por `withdraw_rental_offer` ou por `authorize_rental` que precisa da vaga, sob a
+  classe 2, com motivo e evidência decididos pelo banco. `authenticated` não lê o estado gravado.
+- **Leituras.** `listRentalOffers` (RLS do ofertante e estado efetivo do servidor no mesmo instantâneo, só leitura) e
+  `rentalOfferTerms` (versões vigentes para a revisão).
+- **Recusas.** `ERR_PERMISSION`, `ERR_MEMBERSHIP_INELIGIBLE`, `ERR_CAPACITY_UNAVAILABLE` (inclusive vaga com oferta ainda
+  efetiva), `ERR_RENTAL_TERMS_CHANGED`, `ERR_POLICY_MISSING`, `ERR_PARAMETER_MISSING`, `ERR_NOT_FOUND` (oferta de outra
+  party), `ERR_STATE_TRANSITION` (já encerrada).

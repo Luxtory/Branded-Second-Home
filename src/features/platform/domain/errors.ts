@@ -47,6 +47,8 @@ export const PLATFORM_ERROR_CODES = [
  * transacional do envio (W21, ADR-0037 §3; spec luxchange §13.4).
  * `ERR_DIRECT_TERMS_CHANGED` — divergência de versão econômica ou valor no Direct (plano W23 §2D).
  * `ERR_LUXPLUS_TERMS_CHANGED` — divergência de versão econômica ou valor na compra Luxplus, mesmo com total igual (W24, D3).
+ * `ERR_RENTAL_TERMS_CHANGED` — a política `rental_external` ou a comissão aceitas na oferta de locação não são as vigentes
+ * no instante transacional (W25, D3).
  */
 export const PRODUCT_ERROR_CODES = [
   'ERR_CANCELLATION_TERMS_CHANGED',
@@ -55,6 +57,7 @@ export const PRODUCT_ERROR_CODES = [
   'ERR_REQUEST_TERMS_CHANGED',
   'ERR_DIRECT_TERMS_CHANGED',
   'ERR_LUXPLUS_TERMS_CHANGED',
+  'ERR_RENTAL_TERMS_CHANGED',
 ] as const;
 
 export const ERROR_CODES = [
@@ -153,6 +156,16 @@ const CONSTRAINT_NAMES: ReadonlyMap<string, RejectionCode> = new Map([
   ['luxplus_membership_ineligible', 'ERR_MEMBERSHIP_INELIGIBLE'],
   ['luxplus_payment_binding', 'ERR_PAYMENT_FAILED'],
   ['credit_hold_request', 'ERR_CREDIT_HOLD_INVALID'],
+  // W25 (migration 77): oferta de locação. Vaga ocupada por oferta aberta, período iniciado, Membership, termos aceitos
+  // fora de vigência, oferta ainda efetiva, vínculo do encerramento e oferta não efetiva para efeito futuro. As demais
+  // constraints `rental_offer_*` (completude, projeção, efeitos) só falham por bug ou forja: falha técnica.
+  ['rental_offer_night_open', 'ERR_CAPACITY_UNAVAILABLE'],
+  ['rental_offer_period_started', 'ERR_CAPACITY_UNAVAILABLE'],
+  ['rental_offer_membership_ineligible', 'ERR_MEMBERSHIP_INELIGIBLE'],
+  ['rental_offer_terms', 'ERR_RENTAL_TERMS_CHANGED'],
+  ['rental_offer_still_effective', 'ERR_CAPACITY_UNAVAILABLE'],
+  ['rental_offer_closing_binding', 'ERR_PERMISSION'],
+  ['rental_offer_not_effective', 'ERR_STATE_TRANSITION'],
 ]);
 
 export function rejectionForConstraint(constraint: string): RejectionCode | null {
@@ -179,7 +192,8 @@ export const PRIVILEGE_REFUSALS: ReadonlyMap<string, RejectionCode> = new Map([
 
 /**
  * Capabilities fechadas pela tabela de ativação privilegiada (`42501` nomeado): K1 (ADR-0026), K2 (ADR-0027), K3
- * (ADR-0030), K4 (ADR-0033), K5 (ADR-0035), K6 e K7 (ADR-0036) e K8 (W24, plano `w24-luxplus.md`).
+ * (ADR-0030), K4 (ADR-0033), K5 (ADR-0035), K6 e K7 (ADR-0036), K8 (W24, plano `w24-luxplus.md`) e K9 (W25, plano
+ * `w25-locacao-externa.md`).
  */
 export const CLOSED_CAPABILITIES: ReadonlyMap<string, string> = new Map([
   ['booking_not_activated', 'own_use_booking'],
@@ -190,6 +204,7 @@ export const CLOSED_CAPABILITIES: ReadonlyMap<string, string> = new Map([
   ['luxchange_deposit_not_activated', 'luxchange_deposit'],
   ['luxchange_exchange_not_activated', 'luxchange_exchange'],
   ['luxplus_not_activated', 'luxplus'],
+  ['rental_external_not_activated', 'rental_external'],
 ]);
 
 /**

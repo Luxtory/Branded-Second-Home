@@ -418,3 +418,16 @@ escrita nova: as telas chamam as três rotas da E2.
 | T-2418 Information disclosure — aviso com dado sensível ou para outra party | Consumidor grava só reserva, Second Home e período, para a party do evento; deduplicação por evento, party e tipo | um aviso por compra, nenhum para o detentor |
 | T-2419 Repudiation — recarga, clique repetido ou retomada cobra de novo | Uma chave por tentativa, gravada no endereço antes do pedido; retomada só lê o estado; nada do PSP no armazenamento do navegador | E2E: resposta perdida, recarga e pendente sem novo POST |
 
+### W25/E1 — oferta de locação externa (2026-12-04, branch `feat/w25-locacao-externa`)
+
+Superfície nova: duas rotas de Titular (`POST /v1/rental-offers`, `POST /v1/rental-offers/{offerId}/withdraw`), as tabelas
+`rental_offer`, `rental_offer_night` e `rental_offer_transition` (RLS) e a chave `rental_commission_rate`. Nenhum dado do
+locatário (P-6), nenhum valor econômico no corpo.
+
+| Ameaça | Mitigação | Prova |
+| --- | --- | --- |
+| T-2501 Spoofing/Elevation — oferta por party não representada, sem holding ou capacidade alheia | Guard (`titular` na Second Home; `offerer` por `party`); delegação travada no command e no gatilho; holding e Ação conferidas pelo banco | outra party → `ERR_PERMISSION`; oferta alheia na retirada → `ERR_NOT_FOUND` |
+| T-2502 Tampering — versões de política ou comissão forjadas | Corpo só carrega os ids aceitos; servidor e gatilho comparam com os vigentes sob as travas compartilhadas de publicação | `ERR_RENTAL_TERMS_CHANGED` |
+| T-2503 Tampering — oferta usada como efetiva depois de fato incompatível | Estado efetivo derivado (D5-a); `assert_rental_offer_effective` para efeitos futuros; estado gravado só por transição decidida pelo banco | provas 1–5 em `rental-offer.db.test.ts` |
+| T-2504 Information disclosure — estado ou oferta de outra party | RLS por delegação; `recorded_state` e colunas de encerramento não concedidos a `authenticated`; transição não legível | `42501` no estado gravado; outra party lê zero linhas |
+| T-2505 Denial of service — oferta bloquear capacidade ou outro mecanismo | A oferta não grava custódia nem ocupação; nenhum gatilho de outro mecanismo a consulta; corpo ≤ 4 KiB | uso próprio, cancelamento, depósito e aceite nunca recusados |

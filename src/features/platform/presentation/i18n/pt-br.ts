@@ -54,6 +54,8 @@ export const messages = {
       'Os Créditos ou a validade do depósito mudaram desde a revisão. Revise os valores atualizados antes de confirmar.',
     ERR_DIRECT_TERMS_CHANGED: 'As condições desta estadia Direct mudaram. Faça uma nova revisão.',
     ERR_LUXPLUS_TERMS_CHANGED: 'As condições desta compra Luxplus mudaram. Faça uma nova revisão.',
+    ERR_RENTAL_TERMS_CHANGED:
+      'A política ou a comissão da locação mudaram desde a revisão. Revise as condições vigentes antes de ofertar.',
     ERR_REQUEST_TERMS_CHANGED:
       'Os valores da solicitação mudaram desde a revisão. Revise os valores atualizados antes de enviar.',
   },

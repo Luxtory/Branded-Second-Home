@@ -29,6 +29,17 @@ describe('parâmetros econômicos — conversão exata da tela', () => {
     expect(displayValue('luxplus_discount_rate', '0.125', units)).toMatch(/^12,5\s?%$/);
   });
 
+  it('[D1][BR-253] comissão da locação aceita 0 publicado; [0, 1) com tipo próprio, sem tocar o desconto nem as demais', () => {
+    expect(toCanonicalValue('rental_commission_rate', '0')).toBe('0');
+    expect(toCanonicalValue('rental_commission_rate', '18,75')).toBe('0.1875');
+    expect(toCanonicalValue('rental_commission_rate', '99,9999')).toBe('0.999999');
+    for (const invalid of ['100', '-1', '8,12345', '8.5', ''])
+      expect(toCanonicalValue('rental_commission_rate', invalid), invalid).toBeNull();
+    expect(toCanonicalValue('luxchange_fee_rate', '0')).toBeNull();
+    expect(toCanonicalValue('credit_multiplier', '0')).toBeNull();
+    expect(displayValue('rental_commission_rate', '0.1875', units)).toMatch(/^18,75\s?%$/);
+  });
+
   it('[TECH-033] dinheiro em reais vira unidade mínima; multiplicador e inteiros ficam canônicos', () => {
     expect(toCanonicalValue('luxchange_fee_minimum', '43,21')).toBe('4321');
     expect(toCanonicalValue('membership_base_annual_price', '1.234,56')).toBe('123456');
