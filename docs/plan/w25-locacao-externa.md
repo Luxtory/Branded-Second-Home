@@ -1,7 +1,8 @@
 # W25 — Locação externa
 
-**Status (2026-12-04):** E0 documental revisada pelas auditorias C0b e C0c (§0). D1–D5 aguardam ratificação do fundador;
-**E1 não autorizada**. Nenhuma migration, código funcional, endpoint, capability ou alteração de Production.
+**Status (2026-12-04):** D1–D5 ratificadas pelo fundador (D1 com taxa global e zero permitido; D5-a com a exceção da
+TECH-024, incorporada no `03` v3.21). **E1 implementada em branch (checkpoint C1, §11)**: migration 77, `authorize_rental`,
+`withdraw_rental_offer`, leitura segura e OpenAPI. E2 não autorizada. Nenhuma alteração de Production nem capability ativa.
 **Base:** `main` `492099aaa3f02039b7f98cbc5a62ca4e10bbea4b` (W24 publicada pelo #116; CI `47375905575`), 76 migrations
 em Production (última `20261203182031`), capabilities sem linha, invariantes `booking`/`billing`/`credit`/`luxchange`
 vazias e nenhuma reserva `rental_external`, tabela/função `rental*` ou settlement (leituras de 2026-12-04, E0 e C0b).
@@ -30,6 +31,7 @@ aos canônicos; onde divergiu, foi corrigido abaixo.
 | A8 (C0c) | A D1 previa taxa por Second Home, mas as chaves econômicas são **globais**: `set-parameter.ts` só aceita Second Home para `guest_rules`, `ECONOMIC_PARAMETER_UNITS` lista chaves globais e `postgres-economic-terms-store.ts` lê `app.parameter_at(key, NULL, at)`. A política também é global (`UNIQUE (mechanism, effective_from)`; `publish_policy` sem Second Home). | ADR-0032 §6; W24 D1 (`luxplus_discount_rate` global). | Taxa global única (D1); chave criada já na migration 77, porque a oferta vincula a versão. |
 | A9 (C0c) | Com taxa `0` publicada, o settlement `rental` seria `0`; com repasse mínimo, o líquido pode arredondar para `0`. As duas situações violam `billing_settlement_amount CHECK (amount_minor BETWEEN 1 AND …)`. | `20261123032330_billing_payments.sql:244`. | `rental` só é gravado quando a comissão ≥ 1; líquido < 1 → recusa (D1). |
 | A10 (C0c) | A rotina interna `closeLocked` encerra uma Request por vez (Garantia classe 7, depois Fee classe 8). Chamada em laço para várias Requests, violaria a ordem da TECH-053. | `close-request.ts` (`closeLocked`); `create-direct.ts` (lotes e pagamentos em lote). | Interface pública com travas em lote (D5-b). |
+| A11 (E1) | `releaseHold()` volta a executar `LockSequence.claim('credit_lot')` (`claimLots`). Pré-travar as classes 7 e 8 e depois chamar `releaseHold` por Request lança `LockOrderViolation` (classe 7 depois da 8) ou, com chaves menores, viola a ordem crescente da classe. | `credit-ledger.ts` (`releaseHold` → `claimLots`). | E2: primitiva pequena de liberação em lote no `credits`, que reivindica a classe 7 uma vez para a união dos lotes, grava os movimentos `release` e só então avança à classe 8; Billing existente, sem ledger ou job novo. |
 
 ## 1. Escopo recomendado
 
@@ -471,3 +473,37 @@ depende de D1, da política `rental_external` publicada (P-4), da taxa publicada
   três commands antes do GO.
 - **E2:** HOLD até D1 (os quatro itens) e D2 ratificados; correção do avanço Luxplus só com autorização específica.
 - **E3/E4:** dependem dos checkpoints anteriores.
+
+## 11. E1 — implementação e checkpoint C1 (2026-12-04)
+
+**Ratificação (fundador, 2026-12-04):** D1 (taxa global `rental_commission_rate`, zero permitido só quando publicado), D2
+(para a E2), D3, D4, D5-a com a exceção da TECH-024 (incorporada como `03` v3.21, texto do §2) e D5-b (para a E2).
+
+**Escopo entregue:** migration 77 (`20261205010546_rental_offer`), `authorize_rental`, `withdraw_rental_offer`, leitura
+segura (`listRentalOffers`, `rentalOfferTerms`), OpenAPI `authorizeRental`/`withdrawRentalOffer` e
+`ERR_RENTAL_TERMS_CHANGED`. Nenhum command das W12–W24 mudou; a única função existente redefinida é
+`booking_invariant_breaches` (dois ramos ao fim; o `down` restaura o corpo da 76).
+
+**Onde a implementação preferiu uma solução menor do que o §3 (análise crítica pedida):**
+
+| Planejado | Implementado | Por quê |
+| --- | --- | --- |
+| `rental_offer_night.released_at` + índice único parcial | `EXCLUDE USING gist (second_home_id, daterange(checkin, checkout)) WHERE recorded_state = 'open'` em `rental_offer`; `rental_offer_night` só-inserção | Uma coluna mutável (o estado gravado) em vez de duas que precisariam andar juntas; a vaga é liberada pela própria transição; o perdedor da corrida recebe `rental_offer_night_open` → `ERR_CAPACITY_UNAVAILABLE`. |
+| Visão `security_invoker` com `status` derivado | Concessão por coluna a `authenticated` sem `recorded_state`; estado efetivo calculado pelo servidor no mesmo instantâneo (`withUserThenServerRead`, padrão W12/W24) | A visão exigiria executar o predicado como `authenticated`: ou as tabelas de fatos ficariam escondidas pela RLS (predicado falharia aberto), ou o predicado seria `SECURITY DEFINER` chamável com qualquer id. O desenho adotado não tem nenhuma das duas superfícies. |
+| `GET /v1/rental-offers` e `GET /v1/admin/rental-offers` | Leituras de servidor para as telas (E3); nenhuma rota GET nova | Não há API GET de dados do Titular no produto: as telas leem no servidor. Rota sem consumidor seria superfície nova sem benefício na E1. A lista Admin entra com a confirmação (E2). |
+| Unidade `[0, 1)` da W24 | Tipo próprio `commission` (mesma forma canônica), CHECK `parameter_commission_value` | Zero ratificado só nesta chave; `discount` continua exclusivo do Luxplus e `fraction` continua sem zero (TS, Admin e PostgreSQL equivalentes). |
+| — | Autoridade `offerer` no guard (ramo de delegação por `party`, como solicitante/detentor) | Estava no registro desde a W2, mas o guard a negava. |
+| CHECK `open → withdrawn \| closed \| confirmed` | `open → withdrawn \| closed` | `confirmed` só existe com a confirmação (E2 amplia o CHECK). |
+
+**Provas da D5-a (testes em `tests/features/booking/rental-offer.db.test.ts`):** (1) `recorded_state` negado a
+`authenticated` (`42501`) e outra party não lê nada; (2) a nova oferta registra o fechamento provado e ocupa a vaga sem
+conflito de exclusão; (3) suspensão fecha e a reativação não ressuscita; (4) uso próprio, cancelamento, depósito e aceite
+reais (inalterados) nunca são recusados e fecham a oferta no commit; nas duas ordens, nenhuma oferta efetiva sobre noite
+ocupada; (5) `app.assert_rental_offer_effective` recusa oferta com estado gravado `open` e predicado não nulo.
+Concorrência: oferta × oferta (barreira na trava da noite, revarredura `40001` e nova tentativa), retirada × retirada.
+
+**Para a E2:** A11 (liberação de Garantia em lote); `confirm_rental` usa `app.assert_rental_offer_effective` sob a classe
+2; ampliar o CHECK de `recorded_state` e o ramo de transição para `confirmed`.
+
+**Veredito C1:** E1 GO técnico em branch; E2 depende de autorização expressa.
+

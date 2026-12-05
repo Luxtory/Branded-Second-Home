@@ -1,6 +1,10 @@
 # 03 — Technical Spec — Luxtory Branded Second Home
 
-2026-11-24 · **Versão 3.20 — FINAL** · Base normativa: `01` v10.9 final · `02` v4.7 final
+2026-12-04 · **Versão 3.21 — FINAL** · Base normativa: `01` v10.9 final · `02` v4.7 final
+
+Revisão W25 autorizada pelo fundador em 2026-12-04 (ratificação da D5-a do plano [`w25-locacao-externa.md`](../../plan/w25-locacao-externa.md)): acrescenta à TECH-024 somente o esclarecimento "Oferta sem compromisso econômico", aplicável a `rental_offer`. Nenhuma outra regra da v3.20 muda; `01` e `02` inalterados. Cobertura normativa: **67 REQ · 6 INV · 12 PD**.
+
+Histórico preservado — versão 3.20 (2026-11-24; base normativa: `01` v10.9 final · `02` v4.7 final):
 
 Revisão W21 autorizada pelo fundador em 2026-11-24 (checkpoint C0): implementa o PD-012 (complemento por datas) e o PD-007 ampliado do `02` v4.7 — TECH-022, TECH-024, TECH-031, TECH-043, TECH-051, TECH-053, TECH-055, TECH-070, TECH-071, novo TECH-073, TECH-090, §7, §12 (CONC-13 a CONC-18), §13 e §14. Demais regras da v3.19 preservadas. Decisão em [ADR-0037](../../adr/0037-request-lastro-complemento-por-datas-e-encerramentos.md); plano em [`w21-luxchange-request-envio.md`](../../plan/w21-luxchange-request-envio.md). Cobertura normativa: **67 REQ · 6 INV · 12 PD**.
 
@@ -272,6 +276,8 @@ Créditos apontam às custódias que os originaram; settlements apontam à ocupa
 **TECH-024 — Concorrência multicanal.** `rental_offer` e Request pendente não alteram custódia/ocupação e não bloqueiam a capacidade solicitada.
 
 Confirmação incompatível fecha ofertas no mesmo commit e encerra Requests concorrentes idempotentemente, liberando Garantia e compromissos do complemento e revertendo Fee.
+
+*Oferta sem compromisso econômico (v3.21).* Para `rental_offer`, que não altera custódia, ocupação nem reserva e não carrega Garantia, Fee, pagamento ou outro compromisso econômico, "fechar no mesmo commit" é satisfeito quando o fato incompatível é registrado nesse commit e, a partir dele, a oferta é exposta e tratada como fechada por predicado monotônico sobre fatos só-inserção com instante `≥ offered_at`. O estado fechado, com motivo e evidência, é persistido pelo próximo command da própria oferta. Nenhuma leitura autorizada, command ou invariante trata como efetiva uma oferta cujo predicado indique encerramento. A exceção não se aplica a Request, a compromisso do complemento nem a objeto com efeito econômico.
 
 Qualquer mudança de Membership, custódia, ocupação, reserva, holding, compromisso ou outro requisito que torne capacidade, solicitante ou detentor inelegível encerra a Request pendente com o mesmo efeito. A inelegibilidade é provada por fato registrado com instante `≥ sent_at` no histórico só-inserção.
 
