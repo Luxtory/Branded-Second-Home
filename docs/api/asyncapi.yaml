@@ -65,6 +65,8 @@ channels:
         $ref: '#/components/messages/LuxchangeDirectConfirmed'
       bookingLuxplusConfirmed:
         $ref: '#/components/messages/BookingLuxplusConfirmed'
+      bookingRentalConfirmed:
+        $ref: '#/components/messages/BookingRentalConfirmed'
 
 operations:
   publishOutboxEvent:
@@ -436,6 +438,24 @@ components:
                 const: booking.luxplus_confirmed
               payload:
                 $ref: '#/components/schemas/BookingLuxplusConfirmedPayload'
+    BookingRentalConfirmed:
+      name: booking.rental_confirmed
+      title: Locação externa confirmada (REQ-041, REQ-097)
+      description: |
+        Gravado no commit de confirm_rental (W25/E2), com dedup_key booking.rental_confirmed:<booking_id>, junto da
+        transição confirmed da oferta, da reserva rental_external, das ocupações, do rental_contract, do snapshot, dos
+        settlements e dos encerramentos das Requests concorrentes. Só ids e período: nenhum valor, canal, referência
+        externa ou dado do locatário. O consumidor de notificação ao Titular chega na E3; até lá o evento fica no outbox.
+      contentType: application/json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/OutboxEnvelope'
+          - type: object
+            properties:
+              type:
+                const: booking.rental_confirmed
+              payload:
+                $ref: '#/components/schemas/BookingRentalConfirmedPayload'
     OutboxEvent:
       name: OutboxEvent
       title: Envelope de evento do outbox
@@ -443,6 +463,17 @@ components:
       payload:
         $ref: '#/components/schemas/OutboxEnvelope'
   schemas:
+    BookingRentalConfirmedPayload:
+      type: object
+      additionalProperties: false
+      required: [booking_id, offer_id, offerer_party_id, second_home_id, checkin, checkout]
+      properties:
+        booking_id: { type: string, format: uuid }
+        offer_id: { type: string, format: uuid }
+        offerer_party_id: { type: string, format: uuid }
+        second_home_id: { type: string, format: uuid }
+        checkin: { type: string, format: date }
+        checkout: { type: string, format: date }
     BookingLuxplusConfirmedPayload:
       type: object
       additionalProperties: false

@@ -947,6 +947,21 @@ export interface AppRefund {
   state: string;
 }
 
+export interface AppRentalContract {
+  authorization_ref: string;
+  booking_id: string;
+  channel: string;
+  channel_retained_amount_minor: Int8;
+  created_at: Timestamp;
+  currency: string;
+  external_reference: string;
+  gross_amount_minor: Int8;
+  id: string;
+  offer_id: string;
+  operation_id: string;
+  second_home_id: string;
+}
+
 export interface AppRentalOffer {
   booking_id: string | null;
   checkin: Timestamp;
@@ -1217,6 +1232,7 @@ export interface DB {
   'app.prl_version': AppPrlVersion;
   'app.public_idempotency_key': AppPublicIdempotencyKey;
   'app.refund': AppRefund;
+  'app.rental_contract': AppRentalContract;
   'app.rental_offer': AppRentalOffer;
   'app.rental_offer_night': AppRentalOfferNight;
   'app.rental_offer_transition': AppRentalOfferTransition;

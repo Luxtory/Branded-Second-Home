@@ -24,10 +24,16 @@ export interface LifecycleBooking {
   readonly openedByOperation: string;
 }
 
+/**
+ * Canais avançados pelo job (TECH-055, REQ-096). W25/E2: `luxplus` corrige a lacuna da W24 (achado A4; o banco já só
+ * aceitava `advance` nesse canal) e `rental_external` entra com a confirmação da locação. O no-show segue só `own_use`.
+ */
 export const BOOKING_ADVANCE_CHANNELS = [
   'own_use',
   'luxchange_request',
   'luxchange_direct',
+  'luxplus',
+  'rental_external',
 ] as const;
 
 export type BookingAdvanceTarget = Pick<

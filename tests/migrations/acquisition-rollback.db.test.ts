@@ -29,6 +29,8 @@ describe('W8 — rollback concorrente preserva fatos', () => {
           // Later migrations (W13 booking lifecycle, W12 booking on stake/holding, W11 balance on stake, W10 custody on
           // stake, W9 draw tables on stake/holding) roll back first, newest first.
           for (const migration of [
+            // W25/E2 rental confirmation references the rental offer, booking and settlement and extends W12–W24 functions.
+            '20261205175833_rental_confirmation',
             // W25 rental offer references holding, stake, booking, custody, policy and parameter, and extends the W24
             // booking invariants.
             '20261205010546_rental_offer',

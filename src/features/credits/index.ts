@@ -10,6 +10,7 @@ export {
   holdCreditsReleasing,
   originateCreditLot,
   releaseHold,
+  releaseHolds,
   settleRequestCredits,
   MissingValidityTermsError,
   type LedgerContext,

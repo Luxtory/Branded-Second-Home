@@ -338,8 +338,9 @@ describe('W22 — validade da Garantia na escrita do ledger', () => {
     expect(body73).toBeDefined();
     expect(before.length).toBeGreaterThan(0);
     const url = c.h.database.url;
-    // W24/W25: a 77 e a 76 não redefinem `credit_entry_write`; desfazem-se antes, e as duas reversões seguintes são as da
-    // 75 e da 74.
+    // W24/W25: a 78 (W25/E2) devolve o corpo da 75; a 77 e a 76 não redefinem `credit_entry_write`. Desfazem-se antes, e
+    // as duas reversões seguintes são as da 75 e da 74.
+    await dbmate(['rollback'], { url });
     await dbmate(['rollback'], { url });
     await dbmate(['rollback'], { url });
     await dbmate(['rollback'], { url });
