@@ -385,19 +385,20 @@ describe('W25/E1 — oferta de locação externa (REQ-041, REQ-042, TECH-024)', 
 
   it('[TECH-053][D5-a] oferta × oferta nas mesmas noites: uma vence; a outra recusa (sequencial nas duas ordens e concorrente)', async () => {
     const terms = await acceptedTerms(c);
-    for (const [a, b] of [
-      [owner, owner],
-      [owner, owner],
-    ] as const) {
-      const [night] = f.freshNights(1);
-      const input = {
+    // As duas ordens: período maior primeiro e menor primeiro (sobreposição parcial nos dois sentidos). Só o Owner detém
+    // as noites, então a ordem que importa é a dos períodos, não a das parties.
+    for (const longFirst of [true, false]) {
+      const nights = f.freshNights(2);
+      const long = {
         second_home_id: owner.homeId,
-        checkin: night!,
-        checkout: addDays(night!, 1),
+        checkin: nights[0]!,
+        checkout: addDays(nights[1]!, 1),
         ...terms,
       };
-      expect((await rentalRunner(c, a).authorize(input)).status).toBe('committed');
-      expect(await rentalRunner(c, b).authorize(input)).toMatchObject({
+      const short = { ...long, checkin: nights[1]! };
+      const [first, second] = longFirst ? [long, short] : [short, long];
+      expect((await rentalRunner(c, owner).authorize(first)).status).toBe('committed');
+      expect(await rentalRunner(c, owner).authorize(second)).toMatchObject({
         status: 'rejected',
         code: 'ERR_CAPACITY_UNAVAILABLE',
       });
