@@ -450,3 +450,20 @@ declarados pelo Admin (bruto e retido) passam a gerar obrigação econômica.
 Risco residual: os valores são declarados pelo Admin a partir do extrato; cancelamento no canal sem a P-11 deixa a
 obrigação sem correção no software (a ativação da K9 em Production aguarda a P-11 ou um procedimento operacional
 aprovado).
+
+### W25/E3 — telas e notificação da locação externa (2026-12-05, branch `feat/w25-locacao-externa`)
+
+Superfície nova: quatro páginas (`/titular/locacao`, `/titular/locacao/revisao`, `/admin/locacoes`,
+`/admin/locacoes/{offerId}`) e três Server Actions sobre os commands existentes; um consumidor do outbox. Nenhum endpoint,
+tabela ou papel novo.
+
+| Ameaça | Mitigação | Prova |
+| --- | --- | --- |
+| T-2512 Information disclosure — Titular lê oferta, holding ou revisão de outra party | Primeira fase das leituras como `authenticated` (RLS da party e da holding); segunda fase só com a party provada; `notFound` fora do alcance | `rental-journey.db.test.ts`: outra party → `null`; E2E: 404 para a party alheia |
+| T-2513 Tampering — valor econômico decidido no navegador | A tela só envia versões exibidas e fatos declarados; comissão e líquido vêm dos settlements gravados; a action não calcula | unit `rentalConfirmFields` (só conversão exata); detalhe Admin relido do banco; E2E mostra a apuração HALF_UP do servidor |
+| T-2514 Spoofing/Elevation — confirmação pela tela sem Admin/AAL2 | `adminRoleGate('admin')` na página; `executeAdminCommand` revalida sessão, papel e AAL2 no guard e no banco | gate existente (W13); command recusa `ERR_PERMISSION` |
+| T-2515 Information disclosure — dado do Titular ou do locatário na lista Admin ou no aviso | Lista só com Second Home, modalidade e período; aviso só com ids e período | teste das chaves da lista e do aviso sem referência externa |
+| T-2516 Repudiation/DoS — aviso antes do COMMIT, duplicado ou estorno duplicado | Evento gravado no COMMIT; recibo por consumidor; `processRefund` idempotente pela chave do PSP e estado só para frente | recusa sem aviso; duas varreduras = um aviso |
+
+Risco residual: a lista Admin não pagina além de 200 ofertas efetivas (volume operacional esperado muito menor).
+

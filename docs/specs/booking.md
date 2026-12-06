@@ -1089,3 +1089,36 @@ TECH-080, TECH-083, CONC-6.
   `ERR_RENTAL_TERMS_CHANGED`, `ERR_POLICY_MISSING`, `ERR_PARAMETER_MISSING`, `ERR_IDEMPOTENCY_CONFLICT`.
 - **Reserva confirmada.** Só avanço temporal (`rental_booking_transition`); o job `advance_booking_states` inclui
   `rental_external` e, desde esta etapa, `luxplus` (lacuna da W24, achado A4). No-show, cancelamento e correção: P-11.
+
+## 15. Telas e notificação da locação externa (W25/E3)
+
+Plano: [`w25-locacao-externa.md`](../plan/w25-locacao-externa.md) §13. Sem migration, endpoint, job, fila ou abstração
+nova: as telas usam os commands da E1/E2 por Server Actions (mesmo executor, guard e idempotência das rotas REST) e o
+outbox existente. IDs: REQ-041, REQ-042, REQ-043, REQ-071, REQ-072, REQ-097, REQ-100, REQ-101, PD-009, TECH-052,
+TECH-080, TECH-091; ADR-0009.
+
+- **Titular (`/titular/locacao`, `/titular/locacao/revisao`).** Seleção da pessoa ou empresa representada (padrão
+  Luxplus); lista "Suas ofertas" com o estado efetivo do servidor (D5-a: Ofertada, Retirada, Encerrada com o motivo
+  provado, Locação confirmada) e "Retirar oferta" nas ofertáveis. **Owner:** o calendário de período do Inventário
+  (`InventoryPeriodCalendar`, reaproveitado da W23/W24) com as noites `owner` futuras, sem ocupação ativa e fora de
+  oferta efetiva. **Co-Owner:** as próprias reservas de uso próprio confirmadas, não iniciadas e sem oferta efetiva,
+  ofertadas inteiras (D4). A revisão mostra o período, a política `rental_external` (`PolicyTerms`) e a comissão vigente
+  como percentual publicado — nenhum valor calculado —, exige os dois aceites (`PolicyAcceptance` + comissão) e envia as
+  versões exibidas (D3). Termos trocados → `ERR_RENTAL_TERMS_CHANGED` com convite a revisar. A Área do Titular só
+  anuncia a jornada com a K9 ativa e alguma representação; com a K9 fechada a rota responde "indisponível".
+- **Admin (`/admin/locacoes`, `/admin/locacoes/{offerId}`; papel `admin`, AAL2).** Lista segura das ofertas efetivas:
+  Second Home, modalidade e período — nenhum documento, nome ou contato do Titular. Leituras auditadas
+  (`admin_read` `rental_offer_directory`/`rental_offer`). Formulário: código do canal, referência no canal, base
+  registrada, total pago ao canal e valor retido (reais com até duas casas → unidade mínima exata; zero só no retido).
+  Erro associado ao campo; recusa do servidor no topo. Depois do COMMIT, o detalhe relê do banco o contrato e os
+  settlements: total, retido, repasse (comissão + líquido gravados), comissão, valor do Titular e Requests encerradas,
+  com a nota "obrigação apurada, não recebimento". Com a K9 fechada, a lista avisa que nada pode ser confirmado.
+- **Notificação.** Consumidor `booking_rental_notification` de `booking.rental_confirmed` → aviso à party ofertante
+  (oferta, Second Home, período; nenhum valor, canal ou referência). Só existe evento depois do COMMIT; deduplicação da
+  central e recibo do consumidor. As Requests encerradas pela confirmação continuam notificadas pelo consumidor do
+  luxchange (W21), sem mudança.
+- **Estornos.** A Server Action do Admin processa os `refund_ids` depois da resposta (`after`, só em commit novo), com o
+  `processRefund` do Billing (chave do PSP = id do estorno, estado só para frente); a conciliação existente continua
+  como rede de segurança, sem duplicar o estorno. A rota REST mantém o comportamento da E2 (conciliação).
+- **Fora da E3.** Reserva `rental_external` na lista "Minhas reservas" do Titular (canais da W13 inalterados),
+  cancelamento, no-show e correção (P-11), repasse bancário.

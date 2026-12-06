@@ -445,7 +445,8 @@ components:
         Gravado no commit de confirm_rental (W25/E2), com dedup_key booking.rental_confirmed:<booking_id>, junto da
         transição confirmed da oferta, da reserva rental_external, das ocupações, do rental_contract, do snapshot, dos
         settlements e dos encerramentos das Requests concorrentes. Só ids e período: nenhum valor, canal, referência
-        externa ou dado do locatário. O consumidor de notificação ao Titular chega na E3; até lá o evento fica no outbox.
+        externa ou dado do locatário. W25/E3: consumido por `booking_rental_notification`, que avisa a party ofertante
+        (oferta, Second Home e período) na central de notificações.
       contentType: application/json
       payload:
         allOf:

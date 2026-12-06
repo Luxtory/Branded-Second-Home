@@ -6,6 +6,9 @@ TECH-024, incorporada no `03` v3.21). **E1 implementada em branch (checkpoint C1
 **Status (2026-12-05):** C1 aprovado (`306c22c`, CI `47543183055`). **E2 implementada em branch (checkpoint C2, §12)**:
 migration 78, `confirm_rental`, encerramento das Requests concorrentes e correção autorizada do avanço Luxplus (§7). E3
 não autorizada. Production intacta, capabilities fechadas.
+**Status (2026-12-05, E3):** C2 aprovado (`9c3bc2c`, CI `47557055932`). **E3 implementada em branch (checkpoint C3,
+§13)**: telas do Titular e do Admin, consumidor de `booking.rental_confirmed` e estornos pós-COMMIT pela action do Admin.
+Sem migration, endpoint ou job novo. E4 não autorizada. Production intacta, capabilities fechadas.
 **Base:** `main` `492099aaa3f02039b7f98cbc5a62ca4e10bbea4b` (W24 publicada pelo #116; CI `47375905575`), 76 migrations
 em Production (última `20261203182031`), capabilities sem linha, invariantes `booking`/`billing`/`credit`/`luxchange`
 vazias e nenhuma reserva `rental_external`, tabela/função `rental*` ou settlement (leituras de 2026-12-04, E0 e C0b).
@@ -557,3 +560,60 @@ pagamentos dos Fees (8, uma vez) → reversões e estornos → auditoria, outbox
 `booking.rental_confirmed`, texto do relatório Financeiro por categoria habilitada e disparo imediato dos estornos.
 **Pré-requisitos de ativação (inalterados):** P-4 (política publicada), P-5 (taxa publicada) e P-11 ou procedimento
 operacional aprovado antes da K9; K8 só depois desta correção do avanço.
+
+## 13. E3 — telas e notificações; checkpoint C3 (2026-12-05)
+
+**Autorização (fundador, 2026-12-05):** E3 na branch W25 — telas do Titular (oferta Owner e Co-Owner, revisão e aceite
+dos termos, lista com estado efetivo, retirada), telas do Admin (lista segura e confirmação), consumidor de
+`booking.rental_confirmed`, preservação das notificações das Requests e verificação dos estornos pós-COMMIT. Fora:
+migrations, endpoints, filas, jobs ou abstrações sem necessidade; merge, deploy, Production; K5/K8/K9; valores reais;
+P-11; E4.
+
+**Entregue (só `presentation` do booking + um consumidor):**
+- **Titular:** `/titular/locacao` (pessoa ou empresa → ofertas com estado do servidor e "Retirar oferta"; Owner →
+  Second Home → calendário; Co-Owner → reservas ofertáveis) e `/titular/locacao/revisao` (período, comissão vigente
+  como percentual publicado, `PolicyTerms` `rental_external`, dois aceites). Seção na Área do Titular só com K9 ativa.
+- **Admin:** item "Locações externas" (papel `admin`); `/admin/locacoes` (ofertas efetivas: Second Home, modalidade,
+  período; aviso com K9 fechada) e `/admin/locacoes/{offerId}` (formulário com erro por campo; depois do COMMIT, a
+  apuração relida do contrato e dos settlements). Leituras auditadas.
+- **Notificação:** `booking_rental_notification` (party ofertante; ids e período) registrado no job `outbox`; texto na
+  central de notificações.
+- **Estornos:** a action do Admin processa os `refund_ids` depois da resposta (`after`, só commit novo) com o
+  `processRefund` do Billing; a conciliação continua como rede de segurança.
+- Spec booking §15, AsyncAPI (consumidor), STRIDE T-2512–T-2516.
+
+**Orientações do pedido (análise crítica):**
+
+| Sugestão | Decisão | Por quê |
+| --- | --- | --- |
+| Reaproveitar o calendário existente para o Owner | **Aceita, ajustada:** calendário de período do Inventário (`InventoryPeriodCalendar`, W23/W24) com as noites ofertáveis; o calendário de uso próprio (W12) não foi alterado | O componente já recebe datas, limite e rota de revisão por props (a W24 o reutilizou assim); o calendário W12 é acoplado à prévia do uso próprio e exigiria um modo novo. |
+| Oferta Co-Owner no detalhe da reserva | **Ajustada:** lista "Reservas que podem ser ofertadas" na própria tela da locação | Mesma escolha (reserva inteira, D4) sem alterar a tela W13 do detalhe da reserva. |
+| Lista Admin de ofertas | **Aceita** como leitura de servidor, sem `GET` novo | As telas leem no servidor (§11); rota sem consumidor seria superfície nova. |
+| Exibir o resultado econômico devolvido pelo servidor | **Aceita, reforçada:** o detalhe relê contrato e settlements gravados (não o eco da action) | Sobrevive a recarga e replay; o repasse exibido é comissão + líquido gravados. |
+| Consumidor de `booking.rental_confirmed` reaproveitando a outbox | **Aceita** | Mesmo padrão do Luxplus (W24); só payload validado, nenhum valor no aviso. |
+| Processamento pós-commit dos estornos | **Aceita** na Server Action; REST mantém a conciliação (E2) | `processRefund` já é idempotente (chave do PSP = id do estorno, estado só para frente); nenhum job novo. |
+| Texto do Financeiro por categoria (pendência anotada no C2) | **Sem mudança** | `rental` e `titular_net` já têm rótulos próprios desde a W19 ("Taxas e comissões de locação", "Valor líquido devido ao Titular"). |
+| Luxtory2.0 como referência de UX | **Só padrão de interação** (lista com situação e retirada inline, retorno da ação) | O modelo de disponibilidade de lá não tem custódia nem lastro (§8); nada transacional reutilizado. |
+| Remover `tmp-w25-366.db.test.ts` | **Bloqueado pela permissão** (`rm` negado à sessão) | Conteúdo conferido: prova focal de desempenho das 366 noites da E1, resultado já registrado no C1; descartável. Remoção manual. |
+
+**Testes (E3):**
+- `rental-journey.db.test.ts` (5): noites Owner ofertáveis pelos critérios do command e saída das ofertadas; isolamento
+  (outra party → `null` em início, lista e revisão); reservas Co-Owner ofertáveis e revisão presa à reserva e ao período;
+  lista Admin só com as chaves seguras, leituras auditadas (+4), apuração relida igual à do command; nenhum aviso antes
+  do COMMIT nem com confirmação recusada; um aviso ao ofertante depois de duas varreduras, nada à outra party; estorno
+  pós-COMMIT com dois `processRefund` concorrentes → um estorno, terceira passagem sem chamada ao PSP; aviso do
+  encerramento da Request preservado; K9 fechada → nada ofertável.
+- `rental-confirm-input.test.ts` (4): conversão exata reais → unidade mínima, recusa por campo (formato, dado pessoal,
+  casas, retido ≥ bruto); consumidor notifica só a party ofertante e recusa payload fora do contrato.
+- `rental-external.spec.ts` (E2E, projeto serial `chrome-luxchange`): K9 fechada sem anúncio; oferta Owner pelo
+  calendário com os dois aceites; isolamento (404); retirada; Admin com recusa por campo e confirmação (apuração HALF_UP
+  do servidor); estado confirmado e aviso depois do outbox; axe e overflow em 390 px e 1440 px.
+
+
+**Riscos residuais (E3):**
+- A reserva `rental_external` não aparece em "Minhas reservas" (canais da W13 inalterados); o Titular acompanha a
+  locação pela lista de ofertas ("Locação confirmada") e pela notificação.
+- A rota REST de confirmação deixa os estornos para a conciliação (comportamento da E2); só a action do Admin os
+  processa logo após a resposta.
+- Lista Admin limitada a 200 ofertas efetivas, sem paginação.
+- Ativação da K9 continua dependente de P-4, P-5 e P-11 (ou procedimento operacional aprovado), como no C2.
