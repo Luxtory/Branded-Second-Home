@@ -18,7 +18,8 @@ export interface RentalOfferView {
   readonly policyId: string;
   readonly commissionRateParameterId: string;
   readonly offeredAt: string;
-  readonly state: RentalOfferState;
+  /** W25/E2: `confirmed` é terminal gravado pela própria confirmação (o predicado só deriva `closed` de `open`). */
+  readonly state: RentalOfferState | 'confirmed';
   /** Motivo do encerramento (retirada ou fato provado); `null` enquanto efetiva. */
   readonly reason: string | null;
 }
@@ -72,7 +73,10 @@ export function listRentalOffers(
     async (tx, rows) => {
       const views: RentalOfferView[] = [];
       for (const row of rows) {
-        const { rows: effective } = await sql<{ state: RentalOfferState; reason: string | null }>`
+        const { rows: effective } = await sql<{
+          state: RentalOfferView['state'];
+          reason: string | null;
+        }>`
           SELECT state, reason FROM app.rental_offer_effective_state(${row.id}::uuid)`.execute(tx);
         views.push({
           offerId: row.id,

@@ -14,6 +14,7 @@ const SECTIONS: readonly {
     | 'interests'
     | 'parties'
     | 'bookings'
+    | 'rentals'
     | 'prl'
     | 'parameters'
     | 'policies'
@@ -33,6 +34,8 @@ const SECTIONS: readonly {
   },
   // W13 E4b: reservas de uso próprio (spec booking §10.15).
   { id: 'bookings', href: '/admin/reservas', label: messages.nav.bookings, roles: ['admin'] },
+  // W25/E3: locações externas — ofertas efetivas e confirmação com base registrada (spec booking §15).
+  { id: 'rentals', href: '/admin/locacoes', label: messages.nav.rentals, roles: ['admin'] },
   // W16: PRL — publicação inicial por Admin ou Super Admin, alteração só pelo Super Admin (spec pricing §5).
   { id: 'prl', href: '/admin/prl', label: messages.nav.prl, roles: ['admin', 'super_admin'] },
   // W16: parâmetros econômicos globais, `set_parameter` do Admin (spec admin §14).

@@ -794,3 +794,19 @@ export async function seedCreditHistory(client, partyId) {
   });
   return { lotA, lotB, lotC };
 }
+
+/**
+ * K9 `rental_external` (W25/E3) só no banco descartável do E2E: liga para a jornada real de oferta e confirmação e, ao
+ * fechar, remove só a própria linha. Nunca em Production (a validação recusa qualquer banco não descartável).
+ */
+export async function setE2eRentalExternal(open) {
+  const url = disposableOwnerUrl();
+  await withClient(url, (client) =>
+    client.query(
+      open
+        ? `INSERT INTO app.capability_activation VALUES ('rental_external', now(), 'e2e:fixture')
+             ON CONFLICT DO NOTHING`
+        : `DELETE FROM app.capability_activation WHERE capability = 'rental_external'`,
+    ),
+  );
+}

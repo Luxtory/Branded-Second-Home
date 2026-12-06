@@ -3,6 +3,7 @@
 export {
   createLuxplusConsumers,
   createOwnUseBookingConsumers,
+  createRentalConsumers,
 } from './presentation/own-use-consumers';
 // W13 E3: jobs do ciclo da reserva (spec booking §10.14), registrados pelo platform.
 export {

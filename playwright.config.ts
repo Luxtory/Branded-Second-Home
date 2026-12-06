@@ -24,6 +24,8 @@ const OWN_USE_SPECS = '**/own-use-*.spec.ts';
 const LUXCHANGE_SPECS = '**/luxchange-*.spec.ts';
 // W24: o Luxplus liga K5/K8 e publica o desconto global no mesmo banco descartável; roda no mesmo projeto serial.
 const LUXPLUS_SPECS = '**/luxplus-*.spec.ts';
+// W25/E3: a locação externa liga a K9 e publica política e comissão globais no mesmo banco descartável; mesmo projeto serial.
+const RENTAL_SPECS = '**/rental-*.spec.ts';
 
 // E2E sobre o build de produção (npm run test:e2e = next build && playwright test), com o Chrome do sistema. O
 // servidor sobe o PostgreSQL embutido com as migrations e a autenticação de teste (tests/support/e2e-server.mjs).
@@ -40,7 +42,14 @@ export default defineConfig({
     { name: 'seed', testMatch: [SEED_SPECS], dependencies: ['setup'], use: { channel: 'chrome' } },
     {
       name: 'chrome',
-      testIgnore: [IGNORED, WEBKIT_SPECS, OWN_USE_SPECS, LUXCHANGE_SPECS, LUXPLUS_SPECS],
+      testIgnore: [
+        IGNORED,
+        WEBKIT_SPECS,
+        OWN_USE_SPECS,
+        LUXCHANGE_SPECS,
+        LUXPLUS_SPECS,
+        RENTAL_SPECS,
+      ],
       dependencies: ['seed'],
       use: { channel: 'chrome' },
     },
@@ -55,7 +64,7 @@ export default defineConfig({
     },
     {
       name: 'chrome-luxchange',
-      testMatch: [LUXCHANGE_SPECS, LUXPLUS_SPECS],
+      testMatch: [LUXCHANGE_SPECS, LUXPLUS_SPECS, RENTAL_SPECS],
       testIgnore: [IGNORED],
       dependencies: ['chrome', 'chrome-own-use'],
       workers: 1,
