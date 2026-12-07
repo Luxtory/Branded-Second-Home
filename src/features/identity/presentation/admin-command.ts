@@ -1,6 +1,7 @@
 import { headers } from 'next/headers';
 import { NextRequest } from 'next/server';
 import {
+  CapabilityNotActivatedError,
   commandResponse,
   BODY_NOT_TEXT,
   BODY_TOO_LARGE,
@@ -166,8 +167,8 @@ export interface AdminCommandRouteOptions<I, R extends JsonValue> extends AdminC
 type RouteSegment = { readonly params: Promise<Readonly<Record<string, string>>> };
 
 /**
- * `POST /v1/admin/*`: origem (TECH-100) → sessão → corpo → pipeline de commands. Configuração ausente ou ambiente
- * recusado → 503.
+ * `POST /v1/admin/*`: origem (TECH-100) → sessão → corpo → pipeline de commands. Configuração ausente, ambiente
+ * recusado ou capability fechada → 503.
  */
 export function createAdminCommandRoute<I, R extends JsonValue>(
   options: AdminCommandRouteOptions<I, R>,
@@ -206,6 +207,11 @@ export function createAdminCommandRoute<I, R extends JsonValue>(
         ...(options.afterCommit === undefined ? {} : { afterCommit: options.afterCommit }),
       });
     } catch (error) {
+      // Capability sem linha (W25, K9): funcionalidade fechada, não falha — 503 como na rota do Titular; nada gravado.
+      if (error instanceof CapabilityNotActivatedError) {
+        log.info('admin command not activated', { capability: error.capability });
+        return errorResponse('ERR_UNAVAILABLE', correlationId);
+      }
       const keys = unavailableKeys(error);
       if (keys === null) throw error;
       log.error('admin command unavailable', { keys });
