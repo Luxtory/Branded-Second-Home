@@ -1018,3 +1018,64 @@ sem linha.
    pagamento `luxplus` ou com `luxplus_intent` (inclusive `pending` ou `failed`), settlement `luxplus` ou com
    `payment_id`, reserva `luxplus`, versão publicada de `luxplus_discount_rate` (também no snapshot) ou K8 ativa. Se o
    banco bloquear o `down`, preservar os registros e tratar o incidente a partir do schema vigente.
+
+## Preparar a W25 em produção (locação externa)
+
+O checkpoint C4 valida a entrega técnica com as capabilities fechadas ([plano W25 §14](../plan/w25-locacao-externa.md)).
+Cada etapa abaixo exige autorização expressa e separada do fundador; nenhuma decorre da anterior. As migrations 77
+(`20261205010546_rental_offer`) e 78 (`20261205175833_rental_confirmation`) acrescentam a K9 `rental_external` (sem
+linha), a chave global `rental_commission_rate` (sem valor publicado), `rental_offer` com estado derivado, `rental_contract`
+sem dado do locatário, os settlements `rental`/`titular_net` sob a K9, o encerramento das Requests concorrentes pela
+confirmação e as invariantes. Também corrigem o avanço temporal das reservas `luxplus` e incluem o de `rental_external`.
+
+1. **Merge e instalação técnica desativada.** Antes, só leitura: SHA aprovado do PR #117 com os cinco gates da CI nesse
+   SHA; na base da W24, 76 migrations com a última `20261203182031`, nenhuma linha em `app.capability_activation`,
+   nenhuma relação ou função `app.rental*` e zero ocorrências em `app.booking_invariant_breaches()`,
+   `app.billing_invariant_breaches()`, `app.credit_invariant_breaches()` e `app.luxchange_invariant_breaches()`.
+   Registrar as contagens de reservas (por canal), ocupações, settlements, snapshots, parâmetros, políticas, Requests,
+   lotes, lançamentos, Fees e estornos para a comparação posterior. O merge dispara `migrate` → `deploy` na CI; nenhuma
+   publicação local.
+2. **Migrations em Production (só pela CI).** Depois de `migrate` ✅ e `deploy` ✅, só leitura: SHA em Production, em
+   `/v1/version` e `/v1/health`; 78 migrations com a última `20261205175833`; nenhuma linha de capability; nenhuma linha
+   em `app.rental_offer`, `app.rental_contract` e em `app.parameter` com `key = 'rental_commission_rate'`; nenhuma reserva
+   `rental_external`; nenhum settlement `rental`/`titular_net`; as mesmas contagens e as quatro invariantes em zero. As
+   rotas `POST /v1/rental-offers`, `…/{offerId}/withdraw` e `POST /v1/admin/rental-offers/{offerId}/confirm` recusam sem
+   efeito: 403 de outra origem, 401 sem sessão e, com sessão, 503 `ERR_UNAVAILABLE` pela K9 fechada. A Área do Titular
+   não mostra a seção da locação, `/titular/locacao` mostra o aviso de indisponibilidade e `/admin/locacoes` mostra o
+   aviso da K9 fechada.
+3. **Publicação de política e comissão (P-4, P-5).** Ato comercial próprio: a política `rental_external` pelo Admin
+   (`publish_policy`, base registrada) e a taxa global `rental_commission_rate` por `set_parameter`
+   (`second_home_id = null`, faixa `[0, 1)`; `0` só se a Luxtory decidir e publicar). O runbook nunca fixa o valor. Sem
+   uma das duas, a oferta recusa com `ERR_POLICY_MISSING` ou `ERR_PARAMETER_MISSING`. Publicar com a K9 fechada não
+   abre a operação. Conferir depois a versão vigente em `app.parameter_at('rental_commission_rate', NULL, now())` e a
+   política vigente do mecanismo. Uma versão nova invalida as ofertas abertas quando entra em vigor
+   (`ERR_RENTAL_TERMS_CHANGED`, D3): avisar os Titulares antes de trocar.
+4. **Ativação da capability K9.** Só por migration de ativação autorizada (linha `rental_external` em
+   `app.capability_activation` com a base registrada), nunca pelo console, depois dos itens 5 e 6. A K9 não depende
+   da K5: a locação não cobra o locatário pelo PSP. Os estornos de Fee das Requests encerradas por uma confirmação usam
+   o adapter de pagamentos e a conciliação da W19 (sem PSP real, continuam `pending` e são reprocessados).
+5. **P-4, P-5 e P-11 ou procedimento operacional aprovado.** A P-11 é lacuna normativa: locação confirmada não tem
+   cancelamento, no-show nem correção no software, e o `titular_net` é obrigação apurada antes do recebimento do canal.
+   Sem a P-11, a ativação exige um procedimento operacional aprovado pelo fundador que defina, no mínimo:
+   - conferência do extrato do canal antes de confirmar (bruto, retido, referência única);
+   - tratamento de cancelamento ou no-show no canal, fora do software, sem editar registros;
+   - quem responde pela divergência entre o devido e o recebido;
+   - como o Titular é informado.
+   O Admin informa só o código do canal, a referência opaca da reserva externa (sem nome, e-mail ou documento do
+   locatário, P-6), a base registrada, o bruto e o retido; a apuração (`HALF_UP` sobre o repasse) é do servidor.
+6. **Backup, recuperação e invariantes antes da ativação real.** D2 com restauração testada (backup diário; PITR no
+   go-live econômico, ADR-0002); invariantes `booking`, `billing`, `credit`, `luxchange`, `inventory` e `use_right` em
+   zero imediatamente antes da migration de ativação; contagens registradas para a comparação seguinte; limites de
+   requisição do Titular e do Admin conferidos (a W25 usa os limitadores existentes, sem variável nova).
+7. **Diagnóstico de desfecho.** Correlacionar a operação `confirm_rental` com a transição `confirmed` da oferta, a
+   reserva `rental_external`, as ocupações por noite sobre a custódia registrada na oferta (Owner: `owner`; Co-Owner: a
+   mesma `reserved_right`, com a reserva de uso próprio cedida), o `rental_contract`, o snapshot (política e versão da
+   comissão), os settlements (`titular_net` sempre; `rental` só com comissão ≥ 1) e, se houver, as Requests encerradas
+   com Garantia liberada, Fee revertida e estorno `pending`. A action do Admin dispara os estornos depois da resposta;
+   pela rota REST, ou se o disparo falhar, a conciliação (`/api/jobs/reconciliation`) os processa com a chave do PSP
+   igual ao id do estorno, sem duplicar. Resultado incerto: repetir com a mesma `Idempotency-Key`. A mesma referência
+   externa nunca é confirmada duas vezes (`UNIQUE (channel, external_reference)`).
+8. **Reversão.** Planejar e autorizar qualquer rollback separadamente, na ordem 78 → 77. O `down` da 78 recusa com
+   `rental_contract`, oferta `confirmed`, comissão no snapshot, reserva `rental_external` ou settlement
+   `rental`/`titular_net`; o da 77 recusa com oferta, versão de `rental_commission_rate` ou K9 ativa. Se o banco
+   bloquear o `down`, preservar os registros e tratar o incidente a partir do schema vigente.

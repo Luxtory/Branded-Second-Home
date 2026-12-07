@@ -9,6 +9,9 @@ não autorizada. Production intacta, capabilities fechadas.
 **Status (2026-12-05, E3):** C2 aprovado (`9c3bc2c`, CI `47557055932`). **E3 implementada em branch (checkpoint C3,
 §13)**: telas do Titular e do Admin, consumidor de `booking.rental_confirmed` e estornos pós-COMMIT pela action do Admin.
 Sem migration, endpoint ou job novo. E4 não autorizada. Production intacta, capabilities fechadas.
+**Status (2026-12-07, E4):** E4 autorizada; auditoria final, regressões e encerramento técnico no checkpoint C4 (§14).
+Um defeito corrigido (rota REST Admin com K9 fechada respondia 500, não 503). Sem migration, endpoint ou job novo.
+Production intacta, capabilities fechadas; merge, deploy e ativação só com autorização expressa.
 **Base:** `main` `492099aaa3f02039b7f98cbc5a62ca4e10bbea4b` (W24 publicada pelo #116; CI `47375905575`), 76 migrations
 em Production (última `20261203182031`), capabilities sem linha, invariantes `booking`/`billing`/`credit`/`luxchange`
 vazias e nenhuma reserva `rental_external`, tabela/função `rental*` ou settlement (leituras de 2026-12-04, E0 e C0b).
@@ -617,3 +620,100 @@ P-11; E4.
   processa logo após a resposta.
 - Lista Admin limitada a 200 ofertas efetivas, sem paginação.
 - Ativação da K9 continua dependente de P-4, P-5 e P-11 (ou procedimento operacional aprovado), como no C2.
+
+## 14. E4 — auditoria final, regressões e encerramento técnico; checkpoint C4 (2026-12-07)
+
+**Autorização (fundador, 2026-12-07):** E4 na branch W25, PR #117 em draft. Fora: migrations, endpoints, jobs, filas ou
+abstrações sem defeito comprovado; refatoração das W12–W24; valores reais; K5/K8/K9; merge, deploy, Production; W26,
+P-11 e PSP.
+
+**Base auditada:** HEAD C3 `af997f2`, CI `47591328777` (lint, typecheck, security, test com coverage, `db:check` e
+trace, e2e; `migrate`/`deploy` skipped).
+
+**Defeito corrigido (único):**
+
+| Item | Conteúdo |
+| --- | --- |
+| Causa | `confirm_rental` é o primeiro command **Admin** que lança `CapabilityNotActivatedError`. A rota do Titular mapeia esse erro para 503, mas `createAdminCommandRoute` o relançava, e `withRoute` respondia 500 `ERR_INTERNAL` com `log.error`. |
+| Evidência | Teste novo `rental-confirm-route.db.test.ts` (rota real, Auth de teste, guard, executor, handler e PostgreSQL): vermelho com `expected 500 to be 503` antes da correção, verde depois. |
+| Impacto | Com a K9 fechada (estado de Production após o merge), `POST /v1/admin/rental-offers/{offerId}/confirm` respondia 500 em vez do 503 declarado na spec `booking` §14 e no contrato `confirmRental`, e gerava log de erro. Nada era gravado: o executor desfaz a transação. A Server Action já tratava o caso. |
+| Correção mínima | 4 linhas no `catch` de `createAdminCommandRoute`, iguais ao tratamento da rota do Titular: capability fechada → 503 `ERR_UNAVAILABLE` com `log.info`. Nenhuma outra rota REST Admin das W2–W24 alcança esse erro: o único outro command Admin que o lança, `select_luxtory_capacity`, só tem Server Action, que já o trata (conferido por busca). O comportamento delas não muda. |
+| Alternativa descartada | Envolver só a rota da confirmação: duplicaria o tratamento já existente na rota do Titular. |
+| Regressão | 28 arquivos de rotas/Admin (178 testes) e 27 arquivos de identity/confirmação/jornada (194 testes) verdes; typecheck, ESLint, Prettier e `next build` verdes. |
+
+**Pontos da auditoria externa (análise crítica):**
+
+| # | Ponto | Conclusão | Ação |
+| --- | --- | --- | --- |
+| A | Testes E2E | `rental-external.spec.ts` tem **1 teste** com 6 etapas (`test.step`). O "4/4" do C3 conta `auth.setup.ts` e `catalog.seed.ts`. O caminho Co-Owner da tela difere do Owner só pela lista de reservas (`RecordList` do DS) e pelo parâmetro `reserva` → campo oculto `booking_id`, repassado pelo mapa genérico de campos do formulário. Leitura (`rental-journey.db`), command, cessão e apuração Co-Owner estão provados no PostgreSQL. | Nenhuma. Um E2E Co-Owner exigiria a formalização Co-Owner completa (sorteio e jobs) e aumentaria o tempo e a exposição a instabilidade de datas, sem cobertura material nova. Registrado como limitação. |
+| B | Elegibilidade exibida | A pré-seleção usa os mesmos critérios do command. Owner: custódia `owner`, noite futura, sem ocupação e sem oferta efetiva; o calendário só deixa escolher período contíguo de noites ofertáveis, até 366. Co-Owner: reserva `own_use` `confirmed` da própria holding, não iniciada e sem oferta efetiva. Duas diferenças: a tela não verifica o Membership, e o command recusa com `ERR_MEMBERSHIP_INELIGIBLE` e mensagem própria; nem a base `reserved_right` por noite, que a reserva de uso próprio Co-Owner sempre tem. Ninguém é recusado por engano: a diferença aparece só se o estado mudar entre a leitura e o envio. | Nenhuma (sem duplicar regra na apresentação). |
+| C | Estornos | Os estornos `pending` são gravados no commit da confirmação. A action dispara `processRefund` depois da resposta, só em commit novo. A conciliação da W19 (`pendingRefunds`, sem filtro de origem) reprocessa todo estorno `pending`. A chave do PSP é o id do estorno e o estado só avança: provado com dois `processRefund` concorrentes → um estorno, e uma terceira passagem sem chamada ao PSP. Falha no disparo vira log e o estorno segue `pending`; um replay não dispara de novo. | Nenhuma (Billing intacto). |
+| D | Lista Admin (200) | `LIMIT 200` sobre ofertas efetivas, por entrada e id: as mais próximas aparecem primeiro, sem aviso de corte. O predicado é avaliado por oferta com `recorded_state = 'open'`, então ofertas já encerradas de forma derivada e ainda não gravadas entram na varredura. O detalhe por URL continua acessível. | Nenhuma no MVP; risco de escala registrado (§14, riscos). |
+| E | Jornada do Titular | REQ-097 é atendido pelo aviso `booking_rental_notification`. A lista de ofertas mostra "Locação confirmada". REQ-096 define estados mínimos da reserva, que a `rental_external` percorre pelo job, mas não exige exibir a reserva em "Minhas reservas". | Nenhuma; "Minhas reservas" inalterada. |
+| F | Arquivo temporário | `tests/features/booking/tmp-w25-366.db.test.ts`: não rastreado, sem referência e sem histórico Git; prova de desempenho da E1, com resultado registrado no C1. `rm` **negado pela permissão da sessão**: não foi contornado. | Remoção manual: `rm /home/rjr-idb/luxtory-w25/tests/features/booking/tmp-w25-366.db.test.ts`. Até lá, quebra só o `prettier --check` local (a CI não o vê). |
+
+**Confronto com os requisitos:**
+- REQ-012: `rental_contract` sem party nem dado pessoal; testes de esquema e invariante.
+- REQ-041: nenhuma custódia `luxtory`, Crédito ou receita Luxplus.
+- REQ-042: oferta não é reserva; ato incompatível fecha a oferta no commit; um desfecho por noite.
+- REQ-043: retirada até a confirmação.
+- REQ-071: Owner escolhe as noites; Membership exigido.
+- REQ-072: cessão Co-Owner com dia consumido, sem Crédito.
+- REQ-097: aviso só depois do COMMIT.
+- PD-009: política e comissão aceitas na oferta e exigidas vigentes na confirmação.
+- TECH-023/024: custódia registrada na oferta; estado derivado conforme a exceção do `03` v3.21.
+- TECH-053/054: ordem 1→8 da `LockSequence`, revalidação e completude no COMMIT.
+- TECH-080: estorno depois do COMMIT, conciliação como rede.
+- TECH-083: settlements `rental`/`titular_net`.
+- TECH-091: outbox.
+
+Nada contradiz a implementação.
+
+**Luxtory2.0:** reconfirmado o §8: nada transacional aproveitável.
+
+**Evidências locais (HEAD da correção `5e131d6`, Node 22, PostgreSQL 17 embarcado):**
+- typecheck, ESLint (`--max-warnings=0`) e Prettier sobre os arquivos rastreados: verdes.
+- Design System 56/56; `next build` OK.
+- `db:check`: 78 migrations, up → down → up.
+- **Equivalência literal da reversão:** prova independente compara 2.861 itens do catálogo da 76 (hash de cada função, constraints, índices, policies, grants, triggers, colunas e views) antes do up e depois do down das 77/78. Resultado: 173 itens alterados pelas 77/78 e **0 diferenças** depois do down.
+- Suíte focal: **898/898** testes em 100 arquivos (7 min, sem timeout). Cobre as suítes W25 e as regressões das W12–W24: preservação W14–W22, rollback W8, booking, Créditos, Inventário, Luxchange, Luxplus, seleção Luxtory, parâmetros e políticas, `features/luxchange`, Luxplus e avanço, uso próprio, Direito de Uso, Créditos e Billing. Inclui as invariantes de Booking, Billing, Créditos e Luxchange.
+- `trace --expect REQ-012,REQ-041,REQ-042,REQ-043,REQ-071,REQ-072,REQ-097,PD-009,CONC-6`: 9/9.
+- Varredura de segredos e e-mails no diff da W25: nada encontrado. O gitleaks, o `npm audit` e o Semgrep rodam na CI.
+- Suíte completa, coverage, E2E com axe e segurança: CI do SHA final do PR, sem repetir localmente o que a CI oficial cobre.
+
+**Production (só leitura, 2026-12-07):**
+- 76 migrations, última `20261203182031`; `app.capability_activation` vazia.
+- Nenhuma relação ou função `app.rental*`, nenhuma reserva `rental_external`, nenhuma política `rental_external`, nenhum
+  parâmetro `rental_commission_rate` e nenhum settlement.
+- Invariantes `booking`, `billing`, `credit`, `luxchange`, `inventory` e `use_right` com zero violações.
+- Vercel Production `dpl_EvuFC8jH4…` em `492099a` (W24).
+
+**Riscos residuais e limitações operacionais:**
+- **P-11:** locação confirmada sem cancelamento, no-show ou correção; `titular_net` é obrigação apurada antes do
+  recebimento do canal. A K9 só abre com a P-11 ou com procedimento operacional aprovado (runbook W25, item 5).
+- **Valores declarados pelo Admin:** mitigados por base registrada, referência única, MFA, auditoria e apuração no
+  servidor.
+- **`external_reference`:** o formato reduz, mas não elimina, o risco de dado pessoal (P-6); a proteção é estrutural e
+  procedimental.
+- **Lista Admin:** limitada a 200 sem aviso de corte. O custo cresce com ofertas `open` gravadas e encerradas de forma
+  derivada. Gatilho para paginação ou filtro por período: volume real perto do limite.
+- **Cobertura:**
+  - o caminho de tela Co-Owner não tem E2E (camadas abaixo provadas no PostgreSQL);
+  - a rota REST de confirmação deixa os estornos para a conciliação.
+- **Mudança de versão** da política ou da comissão invalida as ofertas abertas quando entra em vigor (D3); o runbook
+  manda avisar os Titulares.
+- **D2:** restauração testada antes de dados reais, como nas W21–W24.
+
+**Veredito C4:** **GO técnico** para encerrar a W25 em branch, condicionado à CI verde no SHA final do PR #117.
+
+- **Condições de merge:**
+  - CI verde no SHA exato;
+  - revisão do PR;
+  - autorização expressa do fundador.
+- **Condições de ativação comercial, separadas e posteriores:**
+  - migrations em Production só pela CI;
+  - P-4 e P-5 publicadas;
+  - P-11 ou procedimento aprovado;
+  - D2 verificada e invariantes em zero;
+  - migration de ativação da K9 autorizada.
+- Ver o [runbook W25](../how-to/operacao.md#preparar-a-w25-em-produção-locação-externa).
