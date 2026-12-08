@@ -1591,8 +1591,9 @@ como **histórico / posteriormente superado**; não resta wave paralelizável na
 - **IDs (dona)**: REQ-073, REQ-102, REQ-103. **TECH**: TECH-064, TECH-110.
 - **Scope (slices/files)**: testes transversais, sem feature nova.
 - **Depends on / parallel with**: W24, W25; sequencial (fecha o R3).
-- **Acceptance criteria**: `[REQ-073] para cada par de mecanismos, a mesma data não produz dois benefícios
-  econômicos (Créditos, receita Luxtory, receita do Titular)` · `[REQ-102] toda oferta, reserva do Inventário e
+- **Acceptance criteria**: `[REQ-073] para cada par de mecanismos, a mesma data não produz benefícios econômicos
+  incompatíveis (BR-270) entre Créditos, receita Luxtory e receita do Titular; a cessão em troca de Créditos seguida
+  da comercialização pela Luxtory é compatível (BR-203, BR-245)` · `[REQ-102] toda oferta, reserva do Inventário e
   locação aponta custódia com base registrada; sem base, é recusada` · `[REQ-103] o mesmo mecanismo produz o mesmo
   efeito para Owner e Co-Owner, exceto nas diferenças listadas no REQ-103` · `npm run trace` encontra CONC-1 a
   CONC-12.
