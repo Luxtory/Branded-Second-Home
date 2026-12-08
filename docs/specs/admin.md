@@ -129,6 +129,11 @@ coberto pela W14.
 > o mesmo CHECK da migration 76 (`parameter_discount_value`). É a única chave em que `0` publicado é válido (compra sem
 > desconto); as demais continuam recusando zero (BR-361). Tela: percentual de 0 a menos de 100. Autorização, vigência,
 > versionamento e auditoria são os do `set_parameter` existente.
+>
+> **W25/E1 (D1, fundador 2026-12-04):** oitava chave global `rental_commission_rate`, tipo próprio `commission`, faixa
+> `[0, 1)` com o CHECK `parameter_commission_value` da migration 77. `0` publicado vale (locação sem comissão Luxtory); o
+> tipo `discount` segue exclusivo do Luxplus e as demais chaves seguem recusando zero. Tela: percentual de 0 a menos de
+> 100. Nenhum valor é fixado pelo código ou publicado pela migration (P-5, runbook).
 
 Plano: [`w16-prl-parametros-e-snapshot.md`](../plan/w16-prl-parametros-e-snapshot.md); decisão:
 [ADR-0032](../adr/0032-prl-parametros-economicos-e-contrato-de-snapshot.md) §6–§7. Amplia o §13 sem alterar suas

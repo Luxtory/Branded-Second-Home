@@ -128,8 +128,8 @@ A afiliação de imóveis existentes, as novas páginas do Club e a publicação
 | 21 | Request — envio | luxchange | REQ-062, PD-005, PD-007, PD-012 (envio) | 18, 19, 20 | — | R3 | ⬜ → 🔄 E0 documental em revisão (2026-11-24; [`w21-luxchange-request-envio.md`](w21-luxchange-request-envio.md); `01` v10.9, `02` v4.7, `03` v3.20 e ADR-0037 **propostos, não vigentes** até aprovação expressa do fundador no C0; E1 não autorizada) → C0 aprovado pelo fundador (2026-11-24): `01` v10.9, `02` v4.7, `03` v3.20 e ADR-0037 vigentes; E0b e PR draft de auditoria; E1 não autorizada) → ✅ concluída (#112, squash `e7454dd`, 2026-11-26; CI da `main` 45751611052; 72 migrations em Production; infraestrutura desativada: K4–K7 sem linha, nenhuma Request, pagamento ou Crédito real; D2 pendente) |
 | 22 | Request — aceite e recusa | luxchange | REQ-061, REQ-063, REQ-064, REQ-096, PD-006 | 21 | — | R3 | ⬜ → 🔄 E0 documental em revisão (2026-11-26; [`w22-luxchange-request-aceite-recusa.md`](w22-luxchange-request-aceite-recusa.md); C0 com GO condicionado em 2026-11-26: Q1–Q5 incorporadas ao plano; E1 em HOLD até a aprovação expressa do plano revisto) → plano revisto aprovado e E0b documental em revisão (2026-11-26; ADR-0037 §14, spec `luxchange` §14, STRIDE `luxchange` §8); E1 em HOLD → ✅ concluída (#113, squash `772adcf`, 2026-11-29; CI da `main` 46281015743; Production verificada com 74 migrations e capabilities fechadas) |
 | 23 | Luxchange Direct | luxchange | REQ-065 | 22 | — | R3 | ⬜ → 🔄 C0b documental consolidado ([plano W23](w23-luxchange-direct.md), E1 aguarda autorização expressa) → E1–E3 aprovadas (C1 `21d377f`, C2 `bbff763`, C3 `db837ad`); E4 no PR #114 draft (2026-12-02; plano §9); Production na W22 com capabilities fechadas; publicação fechada só com autorização expressa → ✅ concluída (#114, squash `d3039f3`, 2026-12-03; CI da `main` 47137058181; 75 migrations em Production; capabilities fechadas) |
-| 24 | Luxplus | booking, billing | REQ-066, REQ-070 | 23 | — | R3 | ⬜ → 🔄 C0b documental consolidado (2026-12-03; [`w24-luxplus.md`](w24-luxplus.md); D1–D3 aguardam ratificação do fundador; E1 em HOLD até autorização expressa) → 🔄 E1/C1 em branch (2026-12-03; D1–D3 ratificados; migration 76; E2 aguarda autorização) → 🔄 E2/C2 no PR #116 draft (`25803f0`, CI `47247344102`) → 🔄 E3/C3 no PR #116 draft (2026-12-04; jornada, Booking e notificação; E4 aguarda autorização) → 🔄 E4/C4 no PR #116 draft (2026-12-04; C1 `9dc5b4b`, C2 `25803f0`, C3 `00dc33e`; prova das capabilities fechadas, runbook e registros, [plano §10](w24-luxplus.md#10-e4-e-checkpoint-c4)); Production na W23 com capabilities fechadas; publicação fechada só com autorização expressa |
-| 25 | Locação externa | booking, billing | REQ-012, REQ-041, REQ-042, REQ-043, REQ-071, REQ-072 | 22 | — | R3 | ⬜ |
+| 24 | Luxplus | booking, billing | REQ-066, REQ-070 | 23 | — | R3 | ⬜ → 🔄 C0b documental consolidado (2026-12-03; [`w24-luxplus.md`](w24-luxplus.md); D1–D3 aguardam ratificação do fundador; E1 em HOLD até autorização expressa) → 🔄 E1/C1 em branch (2026-12-03; D1–D3 ratificados; migration 76; E2 aguarda autorização) → 🔄 E2/C2 no PR #116 draft (`25803f0`, CI `47247344102`) → 🔄 E3/C3 no PR #116 draft (2026-12-04; jornada, Booking e notificação; E4 aguarda autorização) → 🔄 E4/C4 no PR #116 draft (2026-12-04; C1 `9dc5b4b`, C2 `25803f0`, C3 `00dc33e`; prova das capabilities fechadas, runbook e registros, [plano §10](w24-luxplus.md#10-e4-e-checkpoint-c4)); Production na W23 com capabilities fechadas; publicação fechada só com autorização expressa → ✅ concluída (#116, squash `492099a`, 2026-12-04; CI da `main` 47375905575; 76 migrations em Production; capabilities fechadas) |
+| 25 | Locação externa | booking, billing | REQ-012, REQ-041, REQ-042, REQ-043, REQ-071, REQ-072 | 22 | — | R3 | ⬜ → 🔄 E1 em branch, checkpoint C1 (2026-12-04; [`w25-locacao-externa.md`](w25-locacao-externa.md) §11; D1–D5 ratificadas, `03` v3.21; migration 77 sem Production; E2 não autorizada) → 🔄 E2 em branch, checkpoint C2 (2026-12-05; plano §12; C1 aprovado `306c22c`; migration 78 sem Production; avanço Luxplus corrigido; E3 não autorizada) → 🔄 E3 em branch, checkpoint C3 (2026-12-05; plano §13; C2 aprovado `9c3bc2c`; telas, notificação e estornos pós-COMMIT sem migration nova; E4 não autorizada) → 🔄 E4 em branch, checkpoint C4 (2026-12-07; plano §14; auditoria final: 1 defeito corrigido — rota REST Admin com K9 fechada 500 → 503; GO técnico condicionado à CI do SHA final; merge, migrations em Production e K9 só com autorização expressa) |
 | 26 | Fechamento do R3: testes transversais | transversal | REQ-073, REQ-102, REQ-103 | 24, 25 | — | R3 | ⬜ |
 | 27 | Inadimplência | billing, booking | REQ-090 | 26 | — | R4 | ⬜ |
 | 28 | Transferência | ownership | REQ-093 | 26 | — | R4 | ⬜ |
@@ -1539,6 +1539,9 @@ como **histórico / posteriormente superado**; não resta wave paralelizável na
 - **Acceptance criteria**: `[REQ-070] preço congelado; sem nova remuneração ao cedente` · `[REQ-066][CONC-7] Direct
   e Luxplus na mesma data → uma única confirmação` · `[TECH-001] sem desconto publicado → ERR_PARAMETER_MISSING`.
 - **Goal command**: `/goal npm run verify && npm run test:e2e exit 0 and npm run trace -- --expect REQ-066,REQ-070 exits 0, stop after 4 tries`
+- **Encerramento (2026-12-04):** C4 aprovado e publicação fechada do #116 em `492099a`, com `migrate` e `deploy`
+  concluídos na CI `47375905575`. Production verificada com 76 migrations, última `20261203182031`, zero capabilities
+  ativas e zero violações nas quatro invariantes.
 
 ### Wave 25 — Locação externa
 
@@ -1563,6 +1566,21 @@ como **histórico / posteriormente superado**; não resta wave paralelizável na
   voltar ao canal exige ato expresso e revalidação` · `[REQ-072] dia locado do Co-Owner segue consumido, sem
   Créditos` · `[REQ-012] convidado e locatário sem Ação, Membership, Direito de Uso nem Créditos`.
 - **Goal command**: `/goal npm run verify && npm run test:e2e exit 0 and npm run trace -- --expect REQ-012,REQ-041,REQ-042,REQ-043,REQ-071,REQ-072 exits 0, stop after 5 tries`
+- **Status E2 (2026-12-05):** C1 aprovado (`306c22c`, CI `47543183055`); E2 autorizada e implementada no PR #117 (draft):
+  migration 78 `20261205175833_rental_confirmation`, `confirm_rental` com encerramento das Requests concorrentes no mesmo
+  commit (Garantias em lote, achado A11), settlements `titular_net`/`rental` (D1), referência externa única (D2) e
+  avanço `rental_external` + correção autorizada do avanço Luxplus (lacuna da W24). E3 aguarda autorização expressa
+  ([plano §12](w25-locacao-externa.md#12-e2--confirmação-e-apuração-checkpoint-c2-2026-12-05)).
+- **Status E3 (2026-12-05):** C2 aprovado (`9c3bc2c`, CI `47557055932`); E3 autorizada e implementada no PR #117 (draft):
+  telas do Titular (oferta Owner pelo calendário, reserva inteira Co-Owner, aceite de política e comissão, estado efetivo,
+  retirada) e do Admin (lista segura, confirmação com apuração do servidor), consumidor `booking.rental_confirmed` e
+  estornos pós-COMMIT na action do Admin. Sem migration. E4 aguarda autorização expressa.
+- **Status E4 (2026-12-07):** E4 autorizada; auditoria final no PR #117 (draft), checkpoint C4
+  ([plano §14](w25-locacao-externa.md#14-e4--auditoria-final-regressões-e-encerramento-técnico-checkpoint-c4-2026-12-07)):
+  pontos A–F avaliados sem mudança de código, defeito único corrigido (`CapabilityNotActivatedError` → 503 nas rotas
+  Admin), reversão das 77/78 provada literal, runbook de publicação fechada e ativação
+  ([`operacao.md`](../how-to/operacao.md#preparar-a-w25-em-produção-locação-externa)). Production intacta (76, K9 sem
+  linha). Merge só com autorização expressa.
 
 ### Wave 26 — Fechamento do R3
 

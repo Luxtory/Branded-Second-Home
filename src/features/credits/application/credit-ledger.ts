@@ -264,6 +264,41 @@ export async function releaseHold<Tx>(
   return record(context, deps, releaseDrafts(open));
 }
 
+/**
+ * Encerramento pré-aceite de várias Requests no mesmo command (W25/E2 `confirm_rental`, D5-b; achado A11): libera por
+ * inteiro as Garantias informadas com **uma** reivindicação da classe 7 sobre a união dos lotes (lotes compartilhados
+ * entram uma vez, em FEFO), antes de qualquer trava da classe 8. `releaseHold` por Request reivindicaria a classe 7 de
+ * novo e violaria a TECH-053. Garantia zero não trava nem grava nada. O saldo reservado de cada operação precisa ser
+ * exatamente a Garantia registrada; senão `ERR_CREDIT_HOLD_INVALID`. Devolve a quantidade liberada por operação.
+ */
+export async function releaseHolds<Tx>(
+  context: LedgerContext<Tx>,
+  store: Pick<RequestAcceptanceCreditStore<Tx>, 'lockAcceptanceLots' | 'insertEntries'>,
+  requests: readonly { readonly operationId: string; readonly guarantee: string }[],
+): Promise<ReadonlyMap<string, string>> {
+  const guaranteed = requests.filter((request) => compareQuantities(request.guarantee, '0') > 0);
+  if (guaranteed.length === 0) return new Map();
+  const { tx, locks, operationId } = context;
+  const { lots, holds } = await store.lockAcceptanceLots(
+    tx,
+    guaranteed.map((request) => request.operationId),
+    null,
+  );
+  claimLots(locks, lots);
+  const released = new Map<string, string>();
+  const entries: EntryDraft[] = [];
+  for (const request of guaranteed) {
+    const open = holds.filter((hold) => hold.operationId === request.operationId);
+    const quantity = sumQuantities(open.map((hold) => hold.remaining));
+    if (compareQuantities(quantity, request.guarantee) !== 0)
+      throw new CommandRejection('ERR_CREDIT_HOLD_INVALID');
+    released.set(request.operationId, quantity);
+    entries.push(...releaseDrafts(open));
+  }
+  await store.insertEntries(tx, operationId, entries);
+  return released;
+}
+
 function releaseDrafts(open: readonly OpenEntry[]): EntryDraft[] {
   return open.map((entry) => ({
     lotId: entry.lotId,

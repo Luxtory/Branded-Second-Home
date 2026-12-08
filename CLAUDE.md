@@ -32,11 +32,15 @@ conflict, 01 prevails (BR-380, REQ-104).
 |---|---|---|---|
 | 01 — Business Model & Business Rules v10.9 | `docs/specs/canonical/01-business-model-business-rules.md` | what the business is; structural rules | 192 `BR-xxx` |
 | 02 — Product Spec v4.7 | `docs/specs/canonical/02-product-spec.md` | functional behavior, invariants, product decisions | 67 `REQ-xxx` · 6 `INV-n` · 12 `PD-xxx` |
-| 03 — Technical Spec v3.20 | `docs/specs/canonical/03-technical-spec.md` | how to build: data model, locks, ledgers, API, QA | 52 `TECH-xxx` · `ADR-001…008` |
+| 03 — Technical Spec v3.21 | `docs/specs/canonical/03-technical-spec.md` | how to build: data model, locks, ledgers, API, QA | 52 `TECH-xxx` · `ADR-001…008` |
 
 > **W21 (C0 aprovado pelo fundador em 2026-11-24):** `01` v10.9 (esclarecimento da oferta sob condição, §18/§34), `02`
 > v4.7 (PD-012, complemento por datas) e `03` v3.20 (TECH-073); plano em
 > [`w21-luxchange-request-envio.md`](docs/plan/w21-luxchange-request-envio.md). Nenhuma capability é ativada por eles.
+>
+> **W25 (D5-a ratificada pelo fundador em 2026-12-04):** `03` v3.21 acrescenta à TECH-024 só o esclarecimento "Oferta
+> sem compromisso econômico" (`rental_offer`); `01` e `02` inalterados; plano em
+> [`w25-locacao-externa.md`](docs/plan/w25-locacao-externa.md). Nenhuma capability é ativada por ele.
 
 - **Never edit them.** Changes only via a new version issued by Luxtory, followed by impact
   analysis and traceability update.

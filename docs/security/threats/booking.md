@@ -418,3 +418,52 @@ escrita nova: as telas chamam as três rotas da E2.
 | T-2418 Information disclosure — aviso com dado sensível ou para outra party | Consumidor grava só reserva, Second Home e período, para a party do evento; deduplicação por evento, party e tipo | um aviso por compra, nenhum para o detentor |
 | T-2419 Repudiation — recarga, clique repetido ou retomada cobra de novo | Uma chave por tentativa, gravada no endereço antes do pedido; retomada só lê o estado; nada do PSP no armazenamento do navegador | E2E: resposta perdida, recarga e pendente sem novo POST |
 
+### W25/E1 — oferta de locação externa (2026-12-04, branch `feat/w25-locacao-externa`)
+
+Superfície nova: duas rotas de Titular (`POST /v1/rental-offers`, `POST /v1/rental-offers/{offerId}/withdraw`), as tabelas
+`rental_offer`, `rental_offer_night` e `rental_offer_transition` (RLS) e a chave `rental_commission_rate`. Nenhum dado do
+locatário (P-6), nenhum valor econômico no corpo.
+
+| Ameaça | Mitigação | Prova |
+| --- | --- | --- |
+| T-2501 Spoofing/Elevation — oferta por party não representada, sem holding ou capacidade alheia | Guard (`titular` na Second Home; `offerer` por `party`); delegação travada no command e no gatilho; holding e Ação conferidas pelo banco | outra party → `ERR_PERMISSION`; oferta alheia na retirada → `ERR_NOT_FOUND` |
+| T-2502 Tampering — versões de política ou comissão forjadas | Corpo só carrega os ids aceitos; servidor e gatilho comparam com os vigentes sob as travas compartilhadas de publicação | `ERR_RENTAL_TERMS_CHANGED` |
+| T-2503 Tampering — oferta usada como efetiva depois de fato incompatível | Estado efetivo derivado (D5-a); `assert_rental_offer_effective` para efeitos futuros; estado gravado só por transição decidida pelo banco | provas 1–5 em `rental-offer.db.test.ts` |
+| T-2504 Information disclosure — estado ou oferta de outra party | RLS por delegação; `recorded_state` e colunas de encerramento não concedidos a `authenticated`; transição não legível | `42501` no estado gravado; outra party lê zero linhas |
+| T-2505 Denial of service — oferta bloquear capacidade ou outro mecanismo | A oferta não grava custódia nem ocupação; nenhum gatilho de outro mecanismo a consulta; corpo ≤ 4 KiB | uso próprio, cancelamento, depósito e aceite nunca recusados |
+
+### W25/E2 — confirmação da locação externa (2026-12-05, branch `feat/w25-locacao-externa`)
+
+Superfície nova: uma rota Admin (`POST /v1/admin/rental-offers/{offerId}/confirm`), a tabela `rental_contract` (RLS, sem
+leitura de `authenticated`), as categorias `rental`/`titular_net` graváveis e o evento `booking.rental_confirmed`. Valores
+declarados pelo Admin (bruto e retido) passam a gerar obrigação econômica.
+
+| Ameaça | Mitigação | Prova |
+| --- | --- | --- |
+| T-2506 Spoofing/Elevation — confirmação sem Admin, sem MFA ou sem base | Guard de staff com AAL2 (TECH-050); `assertTransactionalAdminAuthority` trava a atribuição; `authorization_ref` obrigatória e não pessoal; gatilho exige `role = admin` | runner Admin AAL2 nos testes; operação `confirm_rental` sem oferta confirmada → `rental_confirmation_binding` |
+| T-2507 Tampering — valores ou comissão alterados para desviar o líquido | Cálculo só no servidor (`rentalApportionment`) e recálculo pelo banco a partir do contrato e da versão do snapshot; soma = repasse; versão aceita na oferta (D3) | settlements divergentes → `rental_settlement_amount`; invariante `W25/rental_confirmation` |
+| T-2508 Repudiation — confirmação ou valor sem autor | `operation.actor_user_id`; auditoria da oferta e da reserva com bruto, retido, repasse, comissão e líquido; contrato imutável | `audit_log` por operação; `rental_contract_no_change` |
+| T-2509 Tampering/Repudiation — a mesma reserva externa confirmada duas vezes | `UNIQUE (channel, external_reference)` permanente, idempotência ADR-006, `booking_one_per_operation`, estado terminal da oferta | outra chave → `ERR_STATE_TRANSITION`, nada gravado |
+| T-2510 Information disclosure — dado pessoal do locatário | Nenhum campo do locatário; referência opaca sem formato de e-mail, documento ou telefone (`isNonPersonalReference`); evento só com ids; contrato sem leitura de Titular | e-mail e CPF na referência → `ERR_VALIDATION`; `42501` no contrato |
+| T-2511 Denial of service/Tampering — efeito financeiro parcial ou Request aceitável sobre noite locada | Um COMMIT; completude diferida (`assert_rental_complete`); Requests encerradas no mesmo commit, Garantias em lote (A11) e revarredura `40001` | falha injetada após o 1º estorno → nada sobrevive; três Requests (lote compartilhado, G = 0) encerradas |
+
+Risco residual: os valores são declarados pelo Admin a partir do extrato; cancelamento no canal sem a P-11 deixa a
+obrigação sem correção no software (a ativação da K9 em Production aguarda a P-11 ou um procedimento operacional
+aprovado).
+
+### W25/E3 — telas e notificação da locação externa (2026-12-05, branch `feat/w25-locacao-externa`)
+
+Superfície nova: quatro páginas (`/titular/locacao`, `/titular/locacao/revisao`, `/admin/locacoes`,
+`/admin/locacoes/{offerId}`) e três Server Actions sobre os commands existentes; um consumidor do outbox. Nenhum endpoint,
+tabela ou papel novo.
+
+| Ameaça | Mitigação | Prova |
+| --- | --- | --- |
+| T-2512 Information disclosure — Titular lê oferta, holding ou revisão de outra party | Primeira fase das leituras como `authenticated` (RLS da party e da holding); segunda fase só com a party provada; `notFound` fora do alcance | `rental-journey.db.test.ts`: outra party → `null`; E2E: 404 para a party alheia |
+| T-2513 Tampering — valor econômico decidido no navegador | A tela só envia versões exibidas e fatos declarados; comissão e líquido vêm dos settlements gravados; a action não calcula | unit `rentalConfirmFields` (só conversão exata); detalhe Admin relido do banco; E2E mostra a apuração HALF_UP do servidor |
+| T-2514 Spoofing/Elevation — confirmação pela tela sem Admin/AAL2 | `adminRoleGate('admin')` na página; `executeAdminCommand` revalida sessão, papel e AAL2 no guard e no banco | gate existente (W13); command recusa `ERR_PERMISSION` |
+| T-2515 Information disclosure — dado do Titular ou do locatário na lista Admin ou no aviso | Lista só com Second Home, modalidade e período; aviso só com ids e período | teste das chaves da lista e do aviso sem referência externa |
+| T-2516 Repudiation/DoS — aviso antes do COMMIT, duplicado ou estorno duplicado | Evento gravado no COMMIT; recibo por consumidor; `processRefund` idempotente pela chave do PSP e estado só para frente | recusa sem aviso; duas varreduras = um aviso |
+
+Risco residual: a lista Admin não pagina além de 200 ofertas efetivas (volume operacional esperado muito menor).
+

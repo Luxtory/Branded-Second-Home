@@ -14,6 +14,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- W25 — Locação externa (REQ-012, REQ-041, REQ-042, REQ-043, REQ-071, REQ-072, REQ-097; PD-009; TECH-024 `03` v3.21).
+  O Titular oferta capacidade própria para locação pelo canal Luxtory: o Owner escolhe noites contínuas no calendário;
+  o Co-Owner oferta uma reserva de uso próprio inteira. Antes de ofertar, o Titular aceita a política comercial e a
+  comissão publicadas. Ele acompanha a situação calculada pelo servidor (aberta, retirada, encerrada ou locação
+  confirmada) e retira a oferta até a confirmação. A oferta não é reserva, não muda custódia e não entra no Inventário
+  Luxtory. Um ato incompatível (uso próprio, cancelamento, depósito, aceite, Membership) encerra a oferta no mesmo
+  commit, sem ser recusado.
+  O Admin confirma a locação em "Locações externas" com o código do canal, a referência opaca da reserva externa (nunca
+  dado do locatário), a base registrada, o bruto e o retido. No mesmo commit, o servidor grava a reserva
+  `rental_external`, as ocupações, o contrato, o snapshot e a apuração `HALF_UP` da comissão sobre o repasse, com o
+  líquido devido ao Titular como obrigação apurada. No Co-Owner, a reserva cedida segue consumida do Direito de Uso,
+  sem Créditos. A mesma transação encerra as Requests concorrentes, com Garantia liberada, Taxa revertida e estorno.
+  O Titular recebe o aviso da confirmação na Central.
+  API: `POST /v1/rental-offers`, `/v1/rental-offers/{offerId}/withdraw` e `/v1/admin/rental-offers/{offerId}/confirm`.
+  O Admin publica a taxa global `rental_commission_rate` na faixa [0, 1). As migrations `20261205010546` e
+  `20261205175833` entregam a K9 `rental_external` (sem linha), as invariantes e o avanço temporal das reservas
+  `rental_external` e `luxplus`; este último corrige a lacuna da W24. Infraestrutura desativada: K9 sem linha, sem
+  política, comissão ou locação real. Cancelamento, no-show e correção de locação confirmada dependem da P-11.
+
 - W24 — Luxplus na Área do Titular (REQ-066, REQ-070, REQ-096, REQ-097; CONC-7). O membro paga em dinheiro por noites
   do Inventário Luxtory, a partir de uma noite e sem limite de 14, sem consumir Direito de Uso nem Créditos. A revisão
   mostra o PRL total, o desconto publicado e o preço, todos calculados pelo servidor. O membro retoma a mesma

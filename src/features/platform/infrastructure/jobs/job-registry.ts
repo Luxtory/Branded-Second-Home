@@ -8,6 +8,7 @@ import {
   createFlagNoShowCandidatesJob,
   createLuxplusConsumers,
   createOwnUseBookingConsumers,
+  createRentalConsumers,
 } from '@/features/booking/jobs';
 import { createReconciliationJob } from '@/features/billing/jobs';
 import { createExpireCreditLotsJob } from '@/features/credits/jobs';
@@ -56,6 +57,8 @@ export function createOutboxConsumers({
     ...createLuxchangeConsumers({ clock, onRequestClosureDue }),
     // W24 — notificação da compra Luxplus confirmada (spec booking; REQ-097).
     ...createLuxplusConsumers({ clock }),
+    // W25/E3 — notificação da locação externa confirmada (spec booking §15; REQ-041).
+    ...createRentalConsumers({ clock }),
   ]);
 }
 

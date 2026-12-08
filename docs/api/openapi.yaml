@@ -3850,6 +3850,249 @@ paths:
           $ref: '#/components/responses/Unavailable'
 
 
+  /rental-offers:
+    post:
+      tags: [booking]
+      summary: Oferta capacidade própria para locação externa
+      description: |
+        Command crítico `authorize_rental` (TECH-051 autoridade "Titular", Membership elegível; W25/E1, plano
+        `w25-locacao-externa.md` D3–D5). O Titular representa `party_id` (delegação e holding vigentes na Second Home,
+        revalidadas na transação). Owner: noites próprias livres `[checkin, checkout)` (custódia `owner`, sem reserva —
+        cancelar antes, TECH-023). Co-Owner: exatamente uma reserva própria inteira, confirmada, informada em
+        `booking_id`, com o mesmo período (D4). Período ainda não iniciado. `policy_id` e `commission_rate_parameter_id`
+        são as versões da política `rental_external` e da comissão global exibidas e aceitas antes de ofertar (D3,
+        PD-009): se não forem as vigentes no instante transacional → 409 `ERR_RENTAL_TERMS_CHANGED`; ausentes → 409
+        `ERR_POLICY_MISSING`/`ERR_PARAMETER_MISSING`. A oferta é exposição sem compromisso (TECH-024): não altera
+        custódia, ocupação, reserva, Direito de Uso, Créditos nem settlement e não bloqueia a capacidade; Request pendente
+        ou complemento efetivo não a recusam. Uma oferta aberta por noite: noite com oferta ainda efetiva → 409
+        `ERR_CAPACITY_UNAVAILABLE`; oferta que deixou de ser efetiva (fato incompatível registrado depois dela) é
+        fechada no mesmo commit e libera a vaga. Recusas: 403 `ERR_PERMISSION`, 409 `ERR_MEMBERSHIP_INELIGIBLE`,
+        `ERR_CAPACITY_UNAVAILABLE`, `ERR_RENTAL_TERMS_CHANGED`, `ERR_POLICY_MISSING`, `ERR_PARAMETER_MISSING`,
+        `ERR_IDEMPOTENCY_CONFLICT`. Funcionalidade fechada (K9 `rental_external` sem ativação) → 503 `ERR_UNAVAILABLE`,
+        nada gravado. A confirmação da locação é Admin (W25/E2).
+      operationId: authorizeRental
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [party_id, second_home_id, checkin, checkout, policy_id, commission_rate_parameter_id]
+              properties:
+                party_id:
+                  type: string
+                  format: uuid
+                second_home_id:
+                  type: string
+                  format: uuid
+                checkin:
+                  type: string
+                  format: date
+                checkout:
+                  type: string
+                  format: date
+                  description: Exclusivo; de 1 a 366 noites.
+                booking_id:
+                  type: string
+                  format: uuid
+                  description: Reserva Co-Owner ofertada por inteiro; ausente na oferta Owner.
+                policy_id:
+                  type: string
+                  format: uuid
+                commission_rate_parameter_id:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Oferta aberta e efetiva
+          headers:
+            x-correlation-id:
+              $ref: '#/components/headers/CorrelationId'
+            idempotency-replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentalOffer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /rental-offers/{offerId}/withdraw:
+    post:
+      tags: [booking]
+      summary: Retira a oferta de locação
+      description: |
+        Command `withdraw_rental_offer` (TECH-051 autoridade "ofertante", sem Membership; W25/E1): a party representada
+        retira a própria oferta. O banco decide o desfecho: `withdrawn`, se a oferta ainda é efetiva, ou `closed` com o
+        motivo provado (fato incompatível registrado depois da oferta, período iniciado ou termos fora de vigência — D5-a).
+        Nenhum efeito em capacidade, Direito de Uso, Créditos ou settlement. Oferta de outra party ou inexistente → 404
+        `ERR_NOT_FOUND`; já encerrada → 409 `ERR_STATE_TRANSITION`. Nenhuma chave de funcionalidade é exigida (encerrar
+        nunca fica preso).
+      operationId: withdrawRentalOffer
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: offerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [party_id]
+              properties:
+                party_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Oferta encerrada (estado e motivo decididos pelo banco)
+          headers:
+            x-correlation-id:
+              $ref: '#/components/headers/CorrelationId'
+            idempotency-replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentalOfferClosing'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /admin/rental-offers/{offerId}/confirm:
+    post:
+      tags: [admin, booking]
+      summary: Confirma a locação externa de uma oferta efetiva
+      description: |
+        Command crítico `confirm_rental` (TECH-051 autoridade Admin com MFA e base registrada; W25/E2, plano
+        `w25-locacao-externa.md` D1, D2, D5-b). A oferta precisa estar efetiva no instante transacional (estado gravado
+        aberto **e** nenhum fato incompatível desde a oferta — D5-a), com as versões da política `rental_external` e da
+        comissão aceitas na oferta ainda vigentes (D3). Num único commit: reserva `rental_external` do período inteiro
+        da oferta (D4) com as ocupações sobre a custódia registrada; Co-Owner: a reserva ofertada sai por cessão e os dias
+        seguem consumidos do Direito de Uso, sem Créditos (REQ-072); Owner: nenhum Direito de Uso consumido;
+        `rental_contract` sem nenhum dado do locatário (REQ-012, P-6); snapshot; settlements; encerramento das Requests
+        pendentes sobre as noites (liberação da Garantia, reversão da Taxa com estorno `pending`, processado depois pela
+        conciliação). Apuração (D1), em unidade mínima: repasse = bruto − retido; comissão = HALF_UP(repasse × taxa);
+        líquido ao Titular = repasse − comissão (`titular_net`); `rental` só quando a comissão é ≥ 1. São obrigações
+        apuradas, não dinheiro recebido nem repasse feito. Recusas: 400 `ERR_VALIDATION` (formato, retido ≥ bruto,
+        líquido < 1 unidade mínima), 403 `ERR_PERMISSION`, 404 `ERR_NOT_FOUND`, 409 `ERR_STATE_TRANSITION` (oferta não
+        aberta; referência externa já confirmada no mesmo canal, inclusive com outra chave de idempotência),
+        `ERR_CAPACITY_UNAVAILABLE`, `ERR_MEMBERSHIP_INELIGIBLE`, `ERR_RENTAL_TERMS_CHANGED`, `ERR_POLICY_MISSING`,
+        `ERR_PARAMETER_MISSING`, `ERR_IDEMPOTENCY_CONFLICT`. K9 `rental_external` sem ativação → 503 `ERR_UNAVAILABLE`,
+        nada gravado.
+      operationId: confirmRental
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: offerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [second_home_id, channel, external_reference, authorization_ref, gross_amount_minor,
+                         channel_retained_amount_minor, currency]
+              properties:
+                second_home_id:
+                  type: string
+                  format: uuid
+                channel:
+                  type: string
+                  description: Código normalizado do canal (D2).
+                  pattern: '^[a-z0-9][a-z0-9_-]{1,39}$'
+                external_reference:
+                  type: string
+                  description: Identificador opaco da reserva no canal; nunca dado pessoal (P-6). Único por canal.
+                  pattern: '^[A-Za-z0-9._:/#-]{1,120}$'
+                authorization_ref:
+                  type: string
+                  description: Base registrada que autoriza o canal (acordo ou extrato); referência não pessoal.
+                  minLength: 1
+                  maxLength: 255
+                gross_amount_minor:
+                  type: string
+                  description: Total pago pelo locatário ao canal, em unidade mínima.
+                  pattern: '^[1-9][0-9]{0,14}$'
+                channel_retained_amount_minor:
+                  type: string
+                  description: Valor retido pelo canal antes do repasse, em unidade mínima; menor que o bruto.
+                  pattern: '^(0|[1-9][0-9]{0,14})$'
+                currency:
+                  type: string
+                  enum: [BRL]
+      responses:
+        '201':
+          description: Locação confirmada; efeitos e apuração gravados no mesmo commit
+          headers:
+            x-correlation-id:
+              $ref: '#/components/headers/CorrelationId'
+            idempotency-replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentalConfirmation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4335,6 +4578,7 @@ components:
         - ERR_REQUEST_TERMS_CHANGED
         - ERR_DIRECT_TERMS_CHANGED
         - ERR_LUXPLUS_TERMS_CHANGED
+        - ERR_RENTAL_TERMS_CHANGED
 
     BrandPartnerContactRequest:
       type: object
@@ -5476,6 +5720,120 @@ components:
         refund_ids:
           type: array
           description: Estornos `pending` das Taxas dessas Requests, processados depois da resposta.
+          items:
+            type: string
+            format: uuid
+    RentalOffer:
+      type: object
+      description: Oferta de locação externa aberta (W25/E1). Valores e versões vêm do servidor; nada é calculado no cliente.
+      required: [offer_id, state, second_home_id, checkin, checkout, booking_id, policy_id, commission_rate_parameter_id,
+                 commission_rate, offered_at]
+      properties:
+        offer_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [open]
+        second_home_id:
+          type: string
+          format: uuid
+        checkin:
+          type: string
+          format: date
+        checkout:
+          type: string
+          format: date
+        booking_id:
+          type: [string, 'null']
+          format: uuid
+        policy_id:
+          type: string
+          format: uuid
+        commission_rate_parameter_id:
+          type: string
+          format: uuid
+        commission_rate:
+          type: string
+          description: Fração canônica em [0, 1) da versão vinculada (ex. `0.2`); `0` = sem comissão.
+          pattern: '^(0|0\.[0-9]{0,5}[1-9])$'
+        offered_at:
+          type: string
+          format: date-time
+    RentalOfferClosing:
+      type: object
+      required: [offer_id, state, reason]
+      properties:
+        offer_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [withdrawn, closed]
+        reason:
+          type: string
+          enum: [withdrawn, period_started, membership, holding, capacity_unavailable, terms_changed]
+    RentalConfirmation:
+      type: object
+      description: Locação confirmada (W25/E2). Valores apurados pelo servidor e conferidos pelo banco; obrigações, não pagamentos.
+      required: [offer_id, state, booking_id, contract_id, second_home_id, checkin, checkout, currency, remittance_minor,
+                 commission_minor, net_minor, closed_requests, refund_ids]
+      properties:
+        offer_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [confirmed]
+        booking_id:
+          type: string
+          format: uuid
+        contract_id:
+          type: string
+          format: uuid
+        second_home_id:
+          type: string
+          format: uuid
+        checkin:
+          type: string
+          format: date
+        checkout:
+          type: string
+          format: date
+        currency:
+          type: string
+          enum: [BRL]
+        remittance_minor:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+        commission_minor:
+          type: string
+          description: '`0` quando a taxa publicada é zero ou a comissão arredonda a zero (nenhum settlement `rental`).'
+          pattern: '^(0|[1-9][0-9]*)$'
+        net_minor:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+        closed_requests:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [request_id, state, reason, guarantee_released]
+            properties:
+              request_id:
+                type: string
+                format: uuid
+              state:
+                type: string
+                enum: [expired, cancelled_pre_accept]
+              reason:
+                type: string
+              guarantee_released:
+                type: string
+                pattern: '^(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$'
+        refund_ids:
+          type: array
+          description: Estornos `pending` das Taxas das Requests encerradas, processados depois do commit.
           items:
             type: string
             format: uuid

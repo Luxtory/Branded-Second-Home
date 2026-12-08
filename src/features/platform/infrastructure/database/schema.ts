@@ -947,6 +947,60 @@ export interface AppRefund {
   state: string;
 }
 
+export interface AppRentalContract {
+  authorization_ref: string;
+  booking_id: string;
+  channel: string;
+  channel_retained_amount_minor: Int8;
+  created_at: Timestamp;
+  currency: string;
+  external_reference: string;
+  gross_amount_minor: Int8;
+  id: string;
+  offer_id: string;
+  operation_id: string;
+  second_home_id: string;
+}
+
+export interface AppRentalOffer {
+  booking_id: string | null;
+  checkin: Timestamp;
+  checkout: Timestamp;
+  closed_at: Timestamp | null;
+  closed_by_operation: string | null;
+  closure_reason: string | null;
+  commission_parameter_id: string;
+  holding_id: string;
+  id: string;
+  last_transition_id: string | null;
+  offered_at: Timestamp;
+  offerer_party_id: string;
+  operation_id: string;
+  policy_id: string;
+  recorded_state: string;
+  second_home_id: string;
+  stake_id: string | null;
+}
+
+export interface AppRentalOfferNight {
+  custody_id: string;
+  offer_id: string;
+  second_home_id: string;
+  stay_date: Timestamp;
+}
+
+export interface AppRentalOfferTransition {
+  created_at: Timestamp;
+  evidence_id: string | null;
+  evidence_kind: string;
+  from_state: string;
+  id: string;
+  offer_id: string;
+  operation_id: string;
+  reason: string;
+  to_state: string;
+}
+
 export interface AppSecondHome {
   commercially_approved_at: Timestamp;
   home_concept_id: string;
@@ -1178,6 +1232,10 @@ export interface DB {
   'app.prl_version': AppPrlVersion;
   'app.public_idempotency_key': AppPublicIdempotencyKey;
   'app.refund': AppRefund;
+  'app.rental_contract': AppRentalContract;
+  'app.rental_offer': AppRentalOffer;
+  'app.rental_offer_night': AppRentalOfferNight;
+  'app.rental_offer_transition': AppRentalOfferTransition;
   'app.second_home': AppSecondHome;
   'app.second_home_administration': AppSecondHomeAdministration;
   'app.second_home_configuration': AppSecondHomeConfiguration;

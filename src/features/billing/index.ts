@@ -53,6 +53,7 @@ export {
   type FeeQuote,
 } from './application/fee';
 export { recordLuxplusSettlement } from './application/luxplus';
+export { recordRentalSettlements } from './application/rental';
 export { processRefund } from './application/refunds';
 export { handlePaymentWebhook, type WebhookOutcome } from './application/webhook';
 export {

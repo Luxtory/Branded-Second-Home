@@ -16,6 +16,7 @@ export const messages = {
     interests: 'Interesses',
     parties: 'Pessoas e empresas',
     bookings: 'Reservas',
+    rentals: 'Locações externas',
     prl: 'PRL',
     parameters: 'Parâmetros econômicos',
     policies: 'Políticas comerciais',
@@ -50,6 +51,10 @@ export const messages = {
         includesLabel: 'Inclui',
         includes:
           'Reservas de uso próprio: comparecimento, exceções, apurações, recuperação e solicitações de autorização',
+      },
+      rentals: {
+        includesLabel: 'Inclui',
+        includes: 'Ofertas de Titulares para locação externa e confirmação com base registrada',
       },
       prl: {
         includesLabel: 'Inclui',

@@ -230,6 +230,9 @@ preço `HALF_UP(PRL total × (1 − desconto))`, com um arredondamento só, exis
 (migration 76), lido pelo servidor em `postgresLuxplusPrice` sobre as versões da intenção. Não há segunda implementação
 em TypeScript que possa divergir do banco.
 
+**W25/E1 — comissão da locação.** `rental_commission_rate` entra em `ECONOMIC_PARAMETER_UNITS` (unidade `commission`,
+`[0, 1)`, global). A oferta vincula a versão vigente (D3); a base e o cálculo da comissão são da E2.
+
 ## 9. Observability
 
 Logs estruturados do executor com `correlation_id`; auditoria por publicação; sem PII.

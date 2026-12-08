@@ -11,7 +11,12 @@ export {
   type Currency,
   type Money,
 } from './domain/money';
-export { creditsForPrl, luxchangeFee } from './domain/economic';
+export {
+  creditsForPrl,
+  luxchangeFee,
+  rentalApportionment,
+  type RentalApportionment,
+} from './domain/economic';
 export {
   ECONOMIC_PARAMETER_UNITS,
   resolveEconomicTerms,

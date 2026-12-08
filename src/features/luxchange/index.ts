@@ -70,3 +70,14 @@ export {
 } from './presentation/request-quota';
 // W24: o Luxplus (booking) reutiliza o calendário de noites do Inventário do Direct, com rota e rótulos próprios.
 export { DirectCalendar as InventoryPeriodCalendar } from './presentation/direct-calendar';
+// W25/E2 (D5-b): encerramento síncrono das Requests concorrentes por um command novo que confirma sobre capacidade
+// disputada (`confirm_rental`), compondo as peças do Direct sem alterá-lo.
+export {
+  createConcurrentRequestClosure,
+  type ClaimedRequests,
+  type ClosedConcurrentRequest,
+  type ConcurrentRequestClosure,
+  type ConcurrentRequestClosureDependencies,
+  type ConcurrentRequestPeriod,
+} from './application/concurrent-request-closure';
+export { createPostgresConcurrentRequestClosure } from './infrastructure/postgres-concurrent-request-closure';
