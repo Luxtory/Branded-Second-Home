@@ -1026,23 +1026,39 @@ Cada etapa abaixo exige autorização expressa e separada do fundador; nenhuma d
 (`20261205010546_rental_offer`) e 78 (`20261205175833_rental_confirmation`) acrescentam a K9 `rental_external` (sem
 linha), a chave global `rental_commission_rate` (sem valor publicado), `rental_offer` com estado derivado, `rental_contract`
 sem dado do locatário, os settlements `rental`/`titular_net` sob a K9, o encerramento das Requests concorrentes pela
-confirmação e as invariantes. Também corrigem o avanço temporal das reservas `luxplus` e incluem o de `rental_external`.
+confirmação e as invariantes. A 78 também cria a guarda que só aceita `advance` nas reservas `rental_external` (a de
+`luxplus` existe desde a 76). O avanço efetivo dessas reservas não vem das migrations: o job
+`/api/jobs/advance_booking_states` só passa a incluir `luxplus` (correção da lacuna da W24) e `rental_external` com o
+deploy do código (`BOOKING_ADVANCE_CHANNELS`).
+
+As seis invariantes conferidas em todos os itens abaixo são `app.booking_invariant_breaches()`,
+`app.billing_invariant_breaches()`, `app.credit_invariant_breaches()`, `app.luxchange_invariant_breaches()`,
+`app.inventory_invariant_breaches()` e `app.use_right_invariant_breaches()`.
 
 1. **Merge e instalação técnica desativada.** Antes, só leitura: SHA aprovado do PR #117 com os cinco gates da CI nesse
-   SHA; na base da W24, 76 migrations com a última `20261203182031`, nenhuma linha em `app.capability_activation`,
-   nenhuma relação ou função `app.rental*` e zero ocorrências em `app.booking_invariant_breaches()`,
-   `app.billing_invariant_breaches()`, `app.credit_invariant_breaches()` e `app.luxchange_invariant_breaches()`.
-   Registrar as contagens de reservas (por canal), ocupações, settlements, snapshots, parâmetros, políticas, Requests,
-   lotes, lançamentos, Fees e estornos para a comparação posterior. O merge dispara `migrate` → `deploy` na CI; nenhuma
-   publicação local.
+   SHA, e a `main` igual à base do PR (se a `main` mudou, nova CI no SHA final); na base da W24, 76 migrations com a
+   última `20261203182031`, nenhuma linha em `app.capability_activation`, nenhuma relação ou função `app.rental*` e as
+   seis invariantes em zero. Registrar as contagens de reservas (por canal), ocupações, settlements, snapshots,
+   parâmetros, políticas, Requests, lotes, lançamentos, Fees, pagamentos, estornos, operações e `audit_log` para a
+   comparação posterior. Registrar o estado de D2 (backup e restauração testada) na decisão do fundador: a publicação
+   fechada não cria dado econômico, mas publicar sem backup restaurado recente é decisão dele. Conferir a proteção do
+   Environment `production-ci` no GitHub (Settings → Environments): revisor obrigatório, administradores sem bypass e
+   só a branch `main` permitida. A linha `environment: production-ci` do workflow, sozinha, não garante aprovação
+   manual. Conferir também que a Vercel não publica a `main` sozinha (`git.deploymentEnabled.main = false` em
+   `vercel.json`). O merge dispara `migrate` → `deploy` na CI; nenhuma publicação local.
 2. **Migrations em Production (só pela CI).** Depois de `migrate` ✅ e `deploy` ✅, só leitura: SHA em Production, em
    `/v1/version` e `/v1/health`; 78 migrations com a última `20261205175833`; nenhuma linha de capability; nenhuma linha
    em `app.rental_offer`, `app.rental_contract` e em `app.parameter` com `key = 'rental_commission_rate'`; nenhuma reserva
-   `rental_external`; nenhum settlement `rental`/`titular_net`; as mesmas contagens e as quatro invariantes em zero. As
-   rotas `POST /v1/rental-offers`, `…/{offerId}/withdraw` e `POST /v1/admin/rental-offers/{offerId}/confirm` recusam sem
-   efeito: 403 de outra origem, 401 sem sessão e, com sessão, 503 `ERR_UNAVAILABLE` pela K9 fechada. A Área do Titular
-   não mostra a seção da locação, `/titular/locacao` mostra o aviso de indisponibilidade e `/admin/locacoes` mostra o
-   aviso da K9 fechada.
+   `rental_external`; nenhum settlement `rental`/`titular_net`; as mesmas contagens e as seis invariantes em zero. As
+   rotas `POST /v1/rental-offers` e `POST /v1/admin/rental-offers/{offerId}/confirm` recusam sem efeito: 403 de outra
+   origem, 401 sem sessão e, com sessão, 503 `ERR_UNAVAILABLE` pela K9 fechada. A retirada
+   `POST /v1/rental-offers/{offerId}/withdraw` **não** depende da K9 (spec `booking` §13: a chave fechada só impede
+   oferta nova). Ela recusa com 403 de outra origem e 401 sem sessão. Com sessão e sem oferta existente, responde 404
+   `ERR_NOT_FOUND`, ou 403 `ERR_PERMISSION` sem representação vigente da party; nunca 503. Nenhuma sonda grava. As
+   sondas com sessão só valem com conta de teste autorizada em Production; sem ela, valem as provas da CI. A Área do
+   Titular não mostra a seção da locação, `/titular/locacao` mostra o aviso de indisponibilidade e `/admin/locacoes`
+   mostra o aviso da K9 fechada. A execução seguinte de `/api/jobs/advance_booking_states` termina sem erro (nenhuma
+   reserva `luxplus` ou `rental_external`).
 3. **Publicação de política e comissão (P-4, P-5).** Ato comercial próprio: a política `rental_external` pelo Admin
    (`publish_policy`, base registrada) e a taxa global `rental_commission_rate` por `set_parameter`
    (`second_home_id = null`, faixa `[0, 1)`; `0` só se a Luxtory decidir e publicar). O runbook nunca fixa o valor. Sem
@@ -1079,3 +1095,21 @@ confirmação e as invariantes. Também corrigem o avanço temporal das reservas
    `rental_contract`, oferta `confirmed`, comissão no snapshot, reserva `rental_external` ou settlement
    `rental`/`titular_net`; o da 77 recusa com oferta, versão de `rental_commission_rate` ou K9 ativa. Se o banco
    bloquear o `down`, preservar os registros e tratar o incidente a partir do schema vigente.
+9. **Falha ou interrupção durante a publicação.** O `migrate` aplica `dbmate up --strict`, com uma transação por
+   arquivo, então a 77 pode ficar aplicada mesmo que a 78 falhe. Antes de qualquer decisão, só leitura: a última versão
+   em `dbmate.schema_migrations` (76, 77 ou 78), o erro concreto do job e o SHA em Production (`/v1/version`).
+   - **`migrate` vermelho:** o `deploy` não roda e o **código** continua o da W24. O **schema** pode estar em 76 (nada
+     aplicado) ou em 77 (só a oferta, inerte: K9 sem linha e nenhuma rota que a use no código da W24). Reexecutar o job
+     só se o erro for transitório (conexão, tempo). Se a causa estiver no SQL, corrigir por novo PR e nova CI. A 77
+     aplicada é imutável; a 78 não aplicada pode ser corrigida. Nunca aplicar SQL pelo console, MCP ou máquina local
+     (ADR-0006).
+   - **`deploy` vermelho com `migrate` verde:** o código da W24 segue no ar sobre o schema 78. Reexecutar o `deploy` no
+     mesmo SHA, com novo portão.
+   - **Janela de compatibilidade:** entre `migrate` e `deploy`, inclusive durante a espera do portão do `deploy` ou
+     depois de uma falha, o código da W24 opera sobre o schema 77 ou 78, e os crons da W24 rodam sobre o schema novo. A
+     77 só cria objetos e amplia checks. A 78 redefine 17 funções existentes com as mesmas assinaturas e acrescenta
+     ramos só alcançados por `confirm_rental`. O risco é baixo, mas não nulo: nenhum teste automatizado executa o código
+     da W24 sobre o schema 78. As capabilities fechadas e a ausência de dados econômicos mitigam. Aprovar o portão do
+     `deploy` logo depois de `migrate` ✅ e conferir os erros de runtime da Vercel na janela.
+   - **Regressão depois do deploy:** rollback da Vercel para o deploy anterior só com autorização. O schema 78
+     permanece, pelo mesmo argumento de compatibilidade. A reversão de schema segue o item 8.
