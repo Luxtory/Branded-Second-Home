@@ -1,7 +1,8 @@
 # W26 — Fechamento do R3: testes transversais (plano E0, checkpoint C0 final)
 
-> **Status (2026-12-08):** E0 concluído, só documental. Revisão do C0 pelo fundador incorporada (§9). DW-1, DW-2 e
-> DW-3 aprovadas. Nenhum código, teste, migration, contrato ou configuração alterado. E1 só com autorização expressa.
+> **Status (2026-12-08):** E1 implementada só com testes, checkpoint C1 (§10); E2 só com autorização expressa. E0
+> concluído, só documental, com a revisão do C0 pelo fundador incorporada (§9) e DW-1, DW-2 e DW-3 aprovadas. Nenhum
+> código de produto, migration, contrato ou configuração alterado.
 > Branch `feat/w26-fechamento-r3`, worktree `/home/rjr-idb/luxtory-w26`, a partir de `origin/main` `618b3ca`.
 > Roadmap: [`implementation-waves.md` → Wave 26](implementation-waves.md#wave-26--fechamento-do-r3).
 
@@ -254,9 +255,7 @@ visível ao usuário).
 
 | Arquivo | Etapa | Natureza |
 |---|---|---|
-| `tests/transversal/night-benefits.ts` | E1 | novo (leitura de teste) |
-| `tests/transversal/r3-economic-uniqueness.db.test.ts` | E1 | novo |
-| `tests/transversal/r3-registered-basis.db.test.ts` | E1 | novo |
+| `tests/transversal/r3-cross-mechanism.db.test.ts` | E1 | novo (REQ-073 e REQ-102 num arquivo; leitura de benefícios local — §10) |
 | `tests/transversal/r3-owner-co-owner-parity.db.test.ts` | E2 | novo |
 | `docs/plan/w26-fechamento-r3.md` | E0–E3 | este plano |
 | `docs/plan/implementation-waves.md` | E0 (feito), E3 | E0: ✅ da W25 (commit isolado) e redação do critério REQ-073; E3: Status da W26 pela sessão principal após o merge |
@@ -316,3 +315,46 @@ Fora: `src/**`, `migrations/**`, `docs/api/*.yaml`, registro de commands e jobs,
 | Verificação exploratória não commitada | **retirada** (DW-4) | sem lacuna demonstrada: as seis invariantes já rodam após todo teste `db`; uma varredura de benefícios sobre fixtures forjadas das waves antigas produziria falsos positivos sem valor de prova |
 | Teste dedicado de REQ-102 para retirada, custódia alterada e Membership suspenso | **rejeitada** (minha proposta anterior) | já provados por ausência de base em `rental-confirm.db:651,682,728` e `rental-offer.db:156,346` |
 | Ajustar a redação do critério REQ-103 no roadmap ("mesmo efeito") | **não feito** | a ressalva "exceto nas diferenças listadas" já preserva o sentido; fora do pedido de correção mínima |
+
+## 10. E1 — REQ-073 e REQ-102 (checkpoint C1, 2026-12-08)
+
+Branch publicada para auditoria (`origin/feat/w26-fechamento-r3` = `05b570f` antes da E1; sem PR, merge ou deploy).
+Arquivo único `tests/transversal/r3-cross-mechanism.db.test.ts`, 7 testes, pelos commands e fluxos de produção já
+aprovados: depósito W20 (`depositRunner`), aceite W22 (`createAcceptRequestProductionHandler`), Direct W23 e Luxplus
+W24 (`productionDirectFlow`/`productionLuxplusFlow`: prévia → pagamento no PSP fake → confirmação explícita), oferta e
+confirmação W25 (`rentalRunner`, `adminRentalRunner`). A Request pendente usa o fixture existente `sendRequest`, como
+nas suítes W22/W25.
+
+**Ajuste ao §5/§6 (simplificação):** um arquivo com dois `describe` em vez de dois arquivos e um helper compartilhado.
+Um só harness PostgreSQL; `nightBenefits`, `receivedBy`, `activeCustody` e `activeOccupancy` ficam locais (sem
+reutilização concreta fora do arquivo). Se a E2 precisar da leitura, ela é extraída então.
+
+| Teste | Prova | Natureza comprovada |
+|---|---|---|
+| T73-1 `[REQ-073][REQ-070]` | K1 depósito → Luxplus | `credits_originated` do cedente por `deposit_capacity` + `luxplus` (Luxtory) por `buy_luxplus`; lote do cedente intacto; nenhum lote ou settlement novo a favor do cedente em **qualquer** operação (BR-203, BR-245) |
+| T73-2 `[REQ-073]` | K2 depósito → Direct | `credits_originated` do cedente + `credits_consumed` do comprador e `luxchange_fee` por `create_direct`; cedente sem nada novo |
+| T73-3 `[REQ-073][REQ-042]` | I3 locação × depósito | exposição → compromisso: depósito aceito, oferta `closed/capacity_unavailable`, confirmação `ERR_CAPACITY_UNAVAILABLE`, noite só com Créditos; compromisso → cessão: depósito recusado (`ERR_CAPACITY_UNAVAILABLE`), noite só com `rental` 10.001 + `titular_net` 43.335 do mesmo `confirm_rental` |
+| T73-4 `[REQ-073][REQ-042]` | I3 locação × aceite | aceite → confirmação recusada: consumo da Garantia, Créditos ao cedente e `luxchange_fee` do `accept_request`; confirmação → aceite `ERR_STATE_TRANSITION` porque a própria `confirm_rental` encerrou a Request (`cancelled_pre_accept/capacity_unavailable`): só a locação; o Fee da Request tem 1 estorno e 0 settlement, à parte dos settlements da locação |
+| T102-1 `[REQ-102]` | oferta e locação | sem direito: party sem holding na Second Home → `ERR_PERMISSION`; sem base: noite gêmea já em `luxtory/inventory` → `ERR_CAPACITY_UNAVAILABLE`; controle: a mesma noite pelo Owner → `rental_offer_night.custody_id` = custódia `owner` ativa, e a ocupação `rental_external` aponta a mesma custódia |
+| T102-2 `[REQ-102]` | Inventário | Luxplus e Direct recusam (`ERR_CAPACITY_UNAVAILABLE`) noites em custódia `owner`; só a base muda (depósito) e as mesmas noites são compradas; a ocupação aponta a custódia `luxtory/inventory` aberta por `deposit_capacity`, com origem e `authorization_ref` |
+| `[INV]` | seis invariantes | vazias depois de todas as cadeias (além da conferência do harness no `drop()` do banco) |
+
+Compatíveis K3 (aceite), K5 (locação) e K1/K2 foram afirmados; I2 e I3 afirmados nas duas ordens. I1, I4, I5 e I6
+seguem pelas provas existentes (§3.1), sem duplicação. Recusas por perda de base (retirada, Membership suspenso)
+seguem pelas suítes W25 (§3.2).
+
+**T102-1 × C0 (§5):** o C0 previa "noite sem custódia" e "custódia ativa de outra party". O segundo caso é a
+noite gêmea em `luxtory/inventory`. O primeiro é estado impossível: toda noite selada termina a transação com
+exatamente uma custódia ativa (`custody_sealed_night_constraint`, deferida, `20261029193227`), e uma data não selada
+não é `second_home_date` — a recusa viria por outra causa. Sem fixture artificial; a ausência de direito ficou com a
+party sem holding (`ERR_PERMISSION`), com Membership e termos válidos.
+
+**Gates focais:** arquivo 3× isolado → 7/7 nas três (≈38–45 s cada); revisão pré-commit fixou o código da recusa do
+depósito (T73-3) e a causa da recusa do aceite (T73-4), reexecutado → 7/7; `npm run lint` verde; `npm run typecheck`
+verde; `reports/vitest.json` conferido (7 aprovados, 0 falhas, só o arquivo novo); `npm run trace -- --expect
+REQ-073,REQ-102` → 2/2, e nenhum outro teste traz essas tags. Nenhum defeito de produto encontrado. Suíte completa e
+`verify` reservados para a E3.
+
+**Cron `advance_booking_states` (17:11 UTC):** sem evidência acessível. O MCP da Vercel recusou a janela
+(`400 bad_request`: o plano Hobby retém só 1 hora de logs de runtime); a conferência fica pelo painel da Vercel
+(Cron Jobs).
