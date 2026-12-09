@@ -1,6 +1,7 @@
 # W26 — Fechamento do R3: testes transversais (plano E0, checkpoint C0 final)
 
-> **Status (2026-12-08):** E1 implementada só com testes, checkpoint C1 (§10); E2 só com autorização expressa. E0
+> **Status (2026-12-08):** E2 implementada só com testes, checkpoint C2 (§11); E3 só com autorização expressa. E1
+> commitada em `3429678` (§10). E0
 > concluído, só documental, com a revisão do C0 pelo fundador incorporada (§9) e DW-1, DW-2 e DW-3 aprovadas. Nenhum
 > código de produto, migration, contrato ou configuração alterado.
 > Branch `feat/w26-fechamento-r3`, worktree `/home/rjr-idb/luxtory-w26`, a partir de `origin/main` `618b3ca`.
@@ -256,7 +257,8 @@ visível ao usuário).
 | Arquivo | Etapa | Natureza |
 |---|---|---|
 | `tests/transversal/r3-cross-mechanism.db.test.ts` | E1 | novo (REQ-073 e REQ-102 num arquivo; leitura de benefícios local — §10) |
-| `tests/transversal/r3-owner-co-owner-parity.db.test.ts` | E2 | novo |
+| `tests/transversal/r3-owner-co-owner-parity.db.test.ts` | E2 | novo (§11) |
+| `tests/transversal/night-benefits.ts` | E2 | novo: leitura de benefícios extraída da E1, sem mudança de lógica, ao ganhar o segundo uso (§11) |
 | `docs/plan/w26-fechamento-r3.md` | E0–E3 | este plano |
 | `docs/plan/implementation-waves.md` | E0 (feito), E3 | E0: ✅ da W25 (commit isolado) e redação do critério REQ-073; E3: Status da W26 pela sessão principal após o merge |
 
@@ -358,3 +360,33 @@ REQ-073,REQ-102` → 2/2, e nenhum outro teste traz essas tags. Nenhum defeito d
 **Cron `advance_booking_states` (17:11 UTC):** sem evidência acessível. O MCP da Vercel recusou a janela
 (`400 bad_request`: o plano Hobby retém só 1 hora de logs de runtime); a conferência fica pelo painel da Vercel
 (Cron Jobs).
+
+## 11. E2 — REQ-103 (checkpoint C2, 2026-12-08)
+
+Arquivo `tests/transversal/r3-owner-co-owner-parity.db.test.ts`, 5 testes, um banco PostgreSQL, pelos mesmos commands e
+fluxos de produção da E1. Cada Co-Owner vem de uma Second Home Co-Owner própria do teste (saldo de Direito de Uso
+isolado), com o mesmo `activate_membership` do Owner. A comparação troca as parties pelo papel (cedente, solicitante,
+comprador, titular) e iguala o resultado; as condições comerciais são afirmadas iguais pelo snapshot econômico da
+operação (versões de política e de parâmetro), e o leitor do snapshot falha se a operação não tiver um — a igualdade
+nunca é vazia.
+
+| Caso | Entrada igual | Resultado igual afirmado | Diferença expressa do `01` afirmada |
+|---|---|---|---|
+| T103-1 depósito | PRL 7.000, multiplicador, validade e Membership | lote de 700 ao cedente por `deposit_capacity`; mesma quantidade, `origin_command` e validade (`age(expires_at, originated_at)`); mesmo snapshot | Owner encerra custódia `owner`, sem reserva; Co-Owner encerra a `use_right/reserved_right` da própria Ação, a reserva fica `cancelled/cession` pela mesma operação e o `consume` do Direito de Uso continua (sem `restore`) — REQ-060, BR-151 |
+| T103-2 aceite | Request com PRL 5.000, Garantia 500 e solicitante Owner; mesmo snapshot do envio | consumo de 500 do solicitante, 500 originados ao cedente e o mesmo `luxchange_fee`; o cedente ganha só 1 lote e 0 settlement; mesmo saldo final do lote do solicitante | origem da custódia cedida (`owner` × `use_right/reserved_right`); reserva do Co-Owner `cancelled/cession`; dia segue consumido |
+| T103-3 locação | bruto 60.000, retido 6.664, comissão e termos vigentes | repasse 53.336, `rental` 10.001 e `titular_net` 43.335; 0 lote e 1 settlement ao titular; mesmo snapshot (política e comissão) | Owner aluga noite própria livre; Co-Owner só a reserva inteira (D4), cedida pela confirmação, com o dia consumido; nenhuma originação de Créditos (REQ-071, REQ-072) |
+| T103-4 compradores | mesmas noites do Inventário (PRL 1.000, depositadas pelo mesmo Owner) e 200 Créditos de saldo | Direct: mesma prévia (Créditos, política, parâmetros, Fee), mesmo snapshot, consumo de 100 e o mesmo Fee; Luxplus: mesmo preço, desconto e snapshot, settlement `luxplus` 1.000, saldo de Créditos intocado | nenhuma no `01` para o comprador (variação só por Membership, BR-145/BR-244, igual nos dois) |
+| `[INV]` | — | seis invariantes vazias ao fim (além do `drop()`) | — |
+
+**Leitura do snapshot do aceite:** o `accept_request` não grava snapshot próprio; os termos da Request ficam no snapshot do
+envio, que o aceite lê. A E2 compara o snapshot do envio (condição) e os benefícios do aceite (resultado).
+
+**Ajuste ao §5/§6:** `nightBenefits` saiu do arquivo da E1 para `tests/transversal/night-benefits.ts` ao ganhar o segundo
+uso, como previsto no §10; a E1 só troca a declaração local pelo import e segue 7/7.
+
+**Gates focais:** arquivo E2 isolado → 5/5 nas duas execuções após as correções do próprio teste; E1 + E2 juntos →
+12/12 em três execuções (a última com o código final, depois da troca de `useRight` por `stakeLedger`); `npm run lint` e
+`npm run typecheck` verdes; `reports/vitest.json` da última execução com 12 aprovados e 0 falhas;
+`npm run trace -- --expect REQ-103,REQ-073,REQ-102` → 3/3. A tag antiga `[REQ-103]` em
+`catalog/presentation/api-routes.db` não foi alterada. Nenhum defeito de produto. Suíte completa, `verify` e E2E ficam
+para a E3.
