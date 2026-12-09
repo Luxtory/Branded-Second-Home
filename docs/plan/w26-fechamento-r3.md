@@ -345,8 +345,10 @@ Compatíveis K3 (aceite), K5 (locação) e K1/K2 foram afirmados; I2 e I3 afirma
 seguem pelas provas existentes (§3.1), sem duplicação. Recusas por perda de base (retirada, Membership suspenso)
 seguem pelas suítes W25 (§3.2).
 
-**T102-1 × C0 (§5):** o C0 previa "noite sem custódia" e "custódia ativa de outra party". O segundo caso é a
-noite gêmea em `luxtory/inventory`. O primeiro é estado impossível: toda noite selada termina a transação com
+**T102-1 × C0 (§5):** o C0 previa "noite sem custódia" e "custódia ativa de outra party". O segundo foi
+provado com a noite gêmea já cedida ao Inventário Luxtory (custódia `luxtory/inventory`, não de outra party titular):
+o Owner perdeu a base. O controle positivo usa outra noite equivalente; a comparação da mesma noite antes e depois
+da mudança de base fica com o T102-2. O primeiro é estado impossível: toda noite selada termina a transação com
 exatamente uma custódia ativa (`custody_sealed_night_constraint`, deferida, `20261029193227`), e uma data não selada
 não é `second_home_date` — a recusa viria por outra causa. Sem fixture artificial; a ausência de direito ficou com a
 party sem holding (`ERR_PERMISSION`), com Membership e termos válidos.
