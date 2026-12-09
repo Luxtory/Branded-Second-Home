@@ -1,6 +1,8 @@
 # W26 — Fechamento do R3: testes transversais (plano E0, checkpoint C0 final)
 
-> **Status (2026-12-08):** E2 implementada só com testes, checkpoint C2 (§11); E3 só com autorização expressa. E1
+> **Status (2026-12-09):** E3 executada — gates completos verdes e checkpoint C3 (= C4 da wave, §12); PR draft para
+> revisão; merge, publicação e o ✅ do roadmap só depois, com autorização expressa. E2 commitada em `e2c06c2` (§11).
+> **Status anterior (2026-12-08):** E2 implementada só com testes, checkpoint C2 (§11); E3 só com autorização expressa. E1
 > commitada em `3429678` (§10). E0
 > concluído, só documental, com a revisão do C0 pelo fundador incorporada (§9) e DW-1, DW-2 e DW-3 aprovadas. Nenhum
 > código de produto, migration, contrato ou configuração alterado.
@@ -164,6 +166,12 @@ Membership, prazo).
 | Reserva do Inventário (Direct, Luxplus) | ocupação sobre custódia `luxtory/inventory` com origem INV-3 e autorização (`date_custody_open`) | noite fora do Inventário (`luxplus.db:471`); Inventário misto (`direct-flow.db:295`); origem forjada ou sem autorização recusada pelo banco (`inventory.db:187,217`) | mesma noite recusada em `owner` e aceita depois do depósito; positivo afirma que a ocupação aponta a custódia aberta pela operação do depósito |
 | Locação (`rental_external`) | ocupação na custódia da oferta efetiva (TECH-023) | oferta retirada (`rental-confirm.db:682`), custódia alterada (`:651`), Membership suspenso (`:728`) | positivo: a ocupação da confirmação aponta a mesma custódia da `rental_offer_night` |
 
+> **Nota de harmonização (E3, 2026-12-09):** a coluna "Prova nova" registra o desenho do C0. Na implementação final
+> (E1, §10), a recusa "sem base" da oferta usa a noite gêmea já cedida ao **Inventário Luxtory** (custódia
+> `luxtory/inventory`) — não custódia de outra party titular nem noite sem custódia, estado impossível pela
+> `custody_sealed_night_constraint`; a ausência de direito é provada pela party sem holding (`ERR_PERMISSION`). O
+> positivo da locação ficou no mesmo teste da oferta (T102-1), sem caso separado.
+
 Sem nova função de banco nem mecanismo de autorização para teste: as leituras usam `date_custody`,
 `date_occupancy.custody_id`, `rental_offer_night.custody_id` e os commands existentes.
 
@@ -209,6 +217,12 @@ função SQL, hook global ou teste antigo alterado.
 L-lux, L-fee, débito), beneficiário, `operation_id` e quantidade/valor —, ligando lotes pela custódia
 (`credit_lot.origin_operation_id` = `date_custody.opened_by_operation`) e settlements pela ocupação
 (`date_occupancy.opened_by_operation`). **Não decide compatibilidade**: cada teste afirma a lista exata esperada.
+
+> **Nota de harmonização (E3, 2026-12-09):** a E1 terminou com **arquivo único**
+> (`tests/transversal/r3-cross-mechanism.db.test.ts`, dois `describe`), com `nightBenefits` local; o arquivo
+> `night-benefits.ts` só foi criado na E2, quando surgiu o segundo consumidor (§10, §11). Os nomes de arquivo abaixo
+> são os do C0. T102-1 recusa sem direito (party sem holding) e sem base (noite cedida ao Inventário Luxtory) e
+> absorve o positivo do T102-3 (§3.2, nota).
 
 ### E1 — REQ-073 e REQ-102 (checkpoint C1)
 
@@ -329,7 +343,9 @@ nas suítes W22/W25.
 
 **Ajuste ao §5/§6 (simplificação):** um arquivo com dois `describe` em vez de dois arquivos e um helper compartilhado.
 Um só harness PostgreSQL; `nightBenefits`, `receivedBy`, `activeCustody` e `activeOccupancy` ficam locais (sem
-reutilização concreta fora do arquivo). Se a E2 precisar da leitura, ela é extraída então.
+reutilização concreta fora do arquivo). Se a E2 precisar da leitura, ela é extraída então. (Estado do C1. Na E2,
+`nightBenefits` foi extraído para `night-benefits.ts`, §11; `receivedBy`, `activeCustody` e `activeOccupancy` seguem
+locais no arquivo da E1.)
 
 | Teste | Prova | Natureza comprovada |
 |---|---|---|
@@ -392,3 +408,40 @@ uso, como previsto no §10; a E1 só troca a declaração local pelo import e se
 `npm run trace -- --expect REQ-103,REQ-073,REQ-102` → 3/3. A tag antiga `[REQ-103]` em
 `catalog/presentation/api-routes.db` não foi alterada. Nenhum defeito de produto. Suíte completa, `verify` e E2E ficam
 para a E3.
+
+## 12. E3 — Fechamento (checkpoint C3 = C4 da wave, 2026-12-09)
+
+Ponto de partida: `origin/feat/w26-fechamento-r3` = `f4a900e` (C2 aprovado), 5 commits à frente de `main` `618b3ca`,
+worktree limpa. A E3 não altera teste nem código: só este plano (status, notas de harmonização em §3.2, §5 e §10, e
+esta seção).
+
+**Revisão final mínima dos testes (sem reabrir E1/E2):** T73-1..4 afirmam benefícios compatíveis em operações
+distintas (K1, K2, K3, K5) e a ausência de benefício incompatível nas duas ordens (I3) — REQ-073/BR-270; T102-1..2
+afirmam recusa por ausência de direito (`ERR_PERMISSION`) e de base (`ERR_CAPACITY_UNAVAILABLE`), com controle
+positivo que aponta a custódia — REQ-102/BR-375; T103-1..4 comparam resultado e snapshot por papel e afirmam as
+diferenças do `01` — REQ-103/BR-376, TECH-064. Nenhum defeito material.
+
+| Gate | Resultado | Evidência |
+|---|---|---|
+| `npm run verify` | ✅ (15:10:52Z–15:27:47Z) | lint + prettier ✅; typecheck ✅; coverage **288 arquivos, 2615/2615**, cobertura global 96,56% statements / 91,6% branches / 97,91% linhas (limite do `vitest.config.ts` cumprido); DS 56/56; `db:check` 78 migrations up → down → up; build ✅. `reports/vitest.json` da mesma execução: 288 arquivos, 2615 aprovados, 0 falhas, 0 pendentes |
+| Arquivos novos na suíte completa | ✅ | `r3-cross-mechanism.db` 7/7; `r3-owner-co-owner-parity.db` 5/5 |
+| `npm run test:e2e` | ✅ **184 aprovados, 1 skip por desenho, 0 falhas, 0 flaky** (17,7 min, 2 workers) | `next build` ✅. 1ª tentativa: os 2 testes de `setup` falharam por **ambiente** (`chrome` ausente em `/opt/google/chrome/chrome`) e 183 não rodaram; 2ª com o `playwright.local.config.ts` local já usado nas W20/W21/W25 (não versionado, `.git/info/exclude`; herda o config e o reporter e só troca o Chrome do sistema pelo Chromium do Playwright). `reports/playwright.json` da 2ª execução: 184 esperados, 0 inesperados |
+| `trace --expect` do Goal | ✅ **15/15** | REQ-073 (4 testes) e REQ-102 (2) só de `r3-cross-mechanism.db`; REQ-103 de 4 testes de `r3-owner-co-owner-parity.db` (a tag antiga da Coleção também aparece e não é contada, §2); CONC-1…12 dos testes já aprovados (§2) |
+| `trace --gate` (03 §12) | ⚠️ alvo de go-live, **não cumprível no R3**: REQ 61/67, PD 12/12, INV 6/6, EC 19/21, CONC 18/18 | ausentes só de waves futuras: REQ-090 (W27), REQ-093 e EC-11 (W28), REQ-021, REQ-038, REQ-091 e EC-13 (W29), REQ-029 (BP2). Antes da W26: REQ 59/67; a W26 acrescenta REQ-073 e REQ-102. A CI roda `npm run trace` (listagem), não `--gate` |
+| Invariantes | ✅ 0 | seis `app.*_invariant_breaches()` vazias nos testes `[INV]` dos dois arquivos e no `drop()` de todo banco de teste |
+| Diff | ✅ | `git diff --stat origin/main`: só os arquivos do §6 (dois testes, `night-benefits.ts`, este plano, roadmap do E0) |
+
+**Production (só leitura, 2026-12-09 ≈15:12Z):** Supabase 78 migrations, última `20261205175833`, md5
+`fc51dd83cb4fa054e39cdab1833e109e` (= §0); `app.capability_activation` 0; operation 2, audit_log 4, outbox, booking,
+rental_offer, rental_contract e settlement 0; seis invariantes 0. Vercel Production `dpl_7Vn8CC5TYKqqG9w8T6SSKWMZKVGs`
+READY em `618b3ca`; nenhum runtime error desde 2026-12-08 02:45Z. GitHub: `main` = `618b3ca`.
+
+**Cron `advance_booking_states`:** segue **sem evidência de execução**. O job sem reservas não grava nada, não há tabela
+de execução e o plano Hobby retém só 1 h de logs de runtime. Não se presume sucesso; a ausência de runtime errors não
+prova execução. Não bloqueia a E3: o job não tem dado a processar em Production.
+
+**Limitações e riscos residuais:** (1) E2E local com Chromium do Playwright, não com o Chrome do sistema; a CI do PR
+roda com o Chrome e é a evidência complementar. (2) O merge na `main` aciona `migrate` (nenhuma migration nova; 78 já
+aplicadas) e `deploy` do mesmo código de produto, ambos sob `production-ci`. (3) "R3 fechado" é prova técnica:
+ativação comercial segue bloqueada por D2, P-4, P-5 e P-11 (R5). (4) Roadmap: a linha 26 permanece ⬜ neste PR; o ✅
+entra só depois do merge e da verificação pós-publicação (§6).
