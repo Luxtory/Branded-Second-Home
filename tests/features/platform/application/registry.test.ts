@@ -84,7 +84,7 @@ describe('registro de commands (TECH-051, TECH-011)', () => {
     );
 
     expect(registered).toEqual(tech051Table());
-    expect(critical).toHaveLength(29);
+    expect(critical).toHaveLength(30);
   });
 
   it('[TECH-051] CRITICAL_COMMANDS é exatamente a tabela fechada; operações não críticas ficam fora dela', () => {

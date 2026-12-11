@@ -1,6 +1,10 @@
 # 03 — Technical Spec — Luxtory Branded Second Home
 
-2026-12-04 · **Versão 3.21 — FINAL** · Base normativa: `01` v10.9 final · `02` v4.7 final
+2026-12-10 · **Versão 3.22 — FINAL** · Base normativa: `01` v10.9 final · `02` v4.7 final
+
+Revisão W27 autorizada pelo fundador em 2026-12-10 (ratificação R1–R4 do plano [`w27-inadimplencia.md`](../../plan/w27-inadimplencia.md) §12–§13): TECH-051 acrescenta `register_debt_payment` e delimita `register_debt`; TECH-062 esclarece limites, margem, custódia, recebimento e quitação da comercialização por inadimplência; TECH-083 acrescenta a categoria "débito por inadimplência". Nenhuma outra regra da v3.21 muda; `01` e `02` inalterados. Decisão em [ADR-0038](../../adr/0038-inadimplencia-debito-destinacao-e-venda.md). Cobertura normativa: **67 REQ · 6 INV · 12 PD**.
+
+Histórico preservado — versão 3.21 (2026-12-04; base normativa: `01` v10.9 final · `02` v4.7 final):
 
 Revisão W25 autorizada pelo fundador em 2026-12-04 (ratificação da D5-a do plano [`w25-locacao-externa.md`](../../plan/w25-locacao-externa.md)): acrescenta à TECH-024 somente o esclarecimento "Oferta sem compromisso econômico", aplicável a `rental_offer`. Nenhuma outra regra da v3.20 muda; `01` e `02` inalterados. Cobertura normativa: **67 REQ · 6 INV · 12 PD**.
 
@@ -484,11 +488,13 @@ Suspensão/encerramento afetam prospectivamente novos commands dependentes; não
 | `reject_request` | detentor | não |
 | `withdraw_request` | solicitante | não |
 | `withdraw_rental_offer` | ofertante | não |
-| `formalize_acquisition`, `select_luxtory_capacity`, `declare_no_show`, `recover_future_capacity`, `confirm_rental`, `transfer_holding`, `register_debt`, `apply_delinquency_restriction`, `authorize_delinquency_commercialization`, `open_exception`, `resolve_exception`, `correct_use_right`, `reverse_credit`, `publish_policy`, `set_parameter` | Admin + base registrada | — |
+| `formalize_acquisition`, `select_luxtory_capacity`, `declare_no_show`, `recover_future_capacity`, `confirm_rental`, `transfer_holding`, `register_debt`, `register_debt_payment`, `apply_delinquency_restriction`, `authorize_delinquency_commercialization`, `open_exception`, `resolve_exception`, `correct_use_right`, `reverse_credit`, `publish_policy`, `set_parameter` | Admin + base registrada | — |
 | publicar PRL inicial | Admin ou Super Admin | — |
 | alterar PRL publicado | Super Admin | — |
 
 A tabela é fechada para commands econômicos/estado crítico.
+
+*Débito (v3.22).* `register_debt` registra a constituição de débito vencido e exigível e sua correção compensatória, que só reduz valor indevidamente registrado, sem reescrever o histórico. `register_debt_payment` registra recebimento atestado pelo Admin, direto ou do repasse de comercialização por inadimplência, com referência financeira que nunca é aplicada duas vezes, e o aplica ao saldo. Atestação não é conciliação financeira independente.
 
 Complemento por datas (PD-012): em `send_request`, o Titular autoriza a cessão de cada unidade sob a condição do aceite da mesma Request, com o consentimento do PD-012; essa autorização registrada é a única base dos efeitos do aceite sobre capacidade e Créditos do solicitante. Em `accept_request`, os efeitos sobre recursos do solicitante são somente os do TECH-073, somente sobre compromissos efetivos e Garantia da própria Request aceita. Nenhum command move recurso de party que não age sem compromisso registrado da própria party.
 
@@ -675,9 +681,13 @@ Primeiro aceite válido confirma.
 
 Comercialização exige autorização expressa, débito vencido/exigível, exercício atual, saldo/limites e apenas o necessário à dívida.
 
+*Limites e margem (v3.22).* Limites incluem a janela da Ação (TECH-042), os saldos por bucket e as reservas confirmadas; o limite de permanência da TECH-045 não se aplica. A venda só é confirmada se sua receita líquida — bruto pago ao canal menos a retenção do canal, registrados com canal e referência únicos — não exceder o saldo do débito menos as destinações pendentes. A confirmação destina essa receita ao débito sem reduzir o saldo.
+
 Usa `use_right/delinquency`; não gera Créditos nem entra no Inventário Luxtory.
 
 Settlement quita dívida/custos antes do excedente. Quitação encerra autorização/restrição.
+
+*Custódia, recebimento e quitação (v3.22).* A autorização não altera custódia; custódia, consumo e ocupação `rental_external` ocorrem na confirmação da venda, sem Fee nem comissão de locação. Só recebimento atestado e aplicado ou correção reduzem o saldo; a confirmação da estadia nunca quita. O repasse do canal é registrado uma vez por contrato e integralmente: aplica-se ao débito até o saldo e o restante é excedente do Co-Owner. Os settlements nascem nesse registro, com beneficiário explícito — o credor do débito (SPE ou Luxtory) e o Co-Owner —, e valor zero não gera settlement. Correção que zera o saldo encerra autorização e restrição sem constituir quitação. Reservas confirmadas permanecem.
 
 **TECH-063 — Owner sem Membership.** Capacidade continua `owner`. Atividade independente não é produto Luxtory. Retorno aos mecanismos Luxtory exige ato expresso e revalidação.
 
@@ -794,7 +804,7 @@ Estado financeiro é monotônico. Duplicidade/ordem inversa não regride estado.
 
 **TECH-083 — Settlement.** Append-only por natureza e beneficiário, distinguindo ao menos:
 
-Membership · Taxa de Administração · despesas da Second Home · Design & Build · Property Services · Luxchange Fee · Luxplus · locação · estruturação/comercialização · obrigação Brand Partner · margem Investor.
+Membership · Taxa de Administração · despesas da Second Home · Design & Build · Property Services · Luxchange Fee · Luxplus · locação · estruturação/comercialização · obrigação Brand Partner · margem Investor · débito por inadimplência.
 
 Brand Partner e margem Investor nunca são automaticamente receita Luxtory.
 
