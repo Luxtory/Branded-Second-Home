@@ -9,7 +9,8 @@
 ## Context
 
 A W27 entrega o REQ-090 (BR-290 a BR-298) com TECH-022, TECH-023, TECH-024, TECH-051, TECH-053, TECH-054, TECH-062,
-TECH-083 e TECH-090. Plano: [`w27-inadimplencia.md`](../plan/w27-inadimplencia.md) (§11 e §12 prevalecem sobre o resto).
+TECH-083 e TECH-090. Plano: [`w27-inadimplencia.md`](../plan/w27-inadimplencia.md) (§13 prevalece sobre o §12, o §12
+sobre o §11 e o §11 sobre o resto, conforme o cabeçalho do plano).
 Fatos verificados na `main` (`cbbeb96`, 78 migrations em Production, nenhuma capability ativa):
 
 - Já existem: transição de custódia `spe_pool → use_right/delinquency` sem saída (P-13); par TECH-023

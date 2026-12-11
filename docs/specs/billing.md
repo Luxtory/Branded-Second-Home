@@ -221,7 +221,8 @@ handler correspondente; nenhum handler é concluído sem o contrato e o teste de
 Débito não vencido ou sem saldo → restrição/autorização recusadas; Owner → autorização recusada; segunda autorização
 efetiva na Ação → recusa; pagamento acima do saldo ou referência repetida → recusa; repasse de valor diferente do
 líquido → recusa (L1); repasse após quitação direta → todo o destinado vira `titular_net` (caso Q); correção que zera →
-quitação; virada do exercício → autorização encerrada pelo job, restrição mantida enquanto houver saldo.
+`debt_corrected`, encerramento sem pagamento nem quitação; virada do exercício → autorização encerrada pelo job,
+restrição mantida enquanto houver saldo.
 
 ### 9.7. Critérios de aceite
 
