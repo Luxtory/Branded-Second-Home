@@ -63,3 +63,30 @@ delegação). Servidor → PSP (saída). O papel `luxtory_app` é tratado como p
   consulta do provedor. Antes da ativação, nenhuma escrita é possível. **Condição obrigatória para ativar a K5 (fundador, 2026-11-23):** validação confiável da aprovação pelo PSP real. Como o banco não fala com o PSP, um servidor comprometido com a credencial do `luxtory_app` poderia gravar `approved` sem aprovação real; antes da ativação, o adaptador do PSP contratado precisa confirmar cada aprovação na fonte do provedor (webhook autenticado pelo protocolo dele e/ou consulta servidor-a-servidor) e a conciliação precisa comparar todo `approved` com o provedor, alertando divergência. Nada disso é implementado na W19 (sem integração fictícia); é critério de aceite da wave que integrar o PSP.
 - O PRL total do Fee só fica amarrado às noites do snapshot na W20/W21.
 - Sem limitador por IP no webhook (o PSP não tem origem fixa garantida); a assinatura barra o custo de banco.
+
+### W27 — inadimplência: débito, restrição, venda e recebimento (E0b/C0b, 2026-12-10, R1–R4 ratificadas; não implementada)
+
+Escopo: `debt`, `debt_entry`, `delinquency_restriction`, `delinquency_authorization`, settlement `delinquency_debt`,
+variante do `confirm_rental`, K10; rotas Admin de [`billing.md`](../../specs/billing.md) §9.5. Decisão:
+[ADR-0038](../../adr/0038-inadimplencia-debito-destinacao-e-venda.md). Superfície nova: só Admin; o Titular ganha
+recusa e notificação.
+
+| Ameaça | Mitigação | Prova planejada |
+| --- | --- | --- |
+| T-2701 Spoofing/Elevation — conta Admin tomada restringe Titular ou vende Direito de Uso | MFA, base registrada, auditoria do executor; K10 fechada até as condições do plano §12.6 | T18 |
+| T-2702 Elevation — autorização ou restrição presumida por seed, fixture ou default | Só existem por command com instrumento referenciado; nenhum seed; predicado efetivo exige débito com saldo | T2 |
+| T-2703 Tampering — venda além do necessário ou duas vendas concorrentes sobre a mesma margem | Limite líquido ≤ saldo − pendentes; trava 4; cadeia `debt_entry` com sucessor único e `CHECK ≥ 0` | T9, T15 |
+| T-2704 Tampering — quitação por dinheiro pendente | `destination` não altera o saldo (`CHECK`); só `payment`/`correction` reduzem; settlement só no recebimento | T10, T11 |
+| T-2705 Tampering/Repudiation — pagamento fictício ou mesma transação quitando dois débitos | Atestação do Admin com referência financeira estruturada; `UNIQUE (tipo, referência normalizada)`; repasse uma vez por contrato; leitura "quitação atestada" | T11, T12 |
+| T-2706 Tampering — receita fictícia ou excedente zero | `delinquency_debt` só com valor aplicado; `titular_net` só da sobra; `amount_minor ≥ 1`; soma = repasse | T11, T13 |
+| T-2707 Elevation — variante usada para contornar garantias do fluxo voluntário W25 | Âncora XOR; ramo de oferta de `assert_rental_complete` literal; ramo novo com verificações próprias | T8, T9 (suíte W25 inalterada) |
+| T-2708 Information disclosure — débito ou valores visíveis ao Titular ou em log | RLS sem leitura `authenticated`; notificações sem valores; referências sem dado pessoal; logs com ids e códigos | T18 |
+| T-2709 Denial of service — restrição bloqueando regularização ou atos de encerramento | Lista fechada "nunca bloqueia" (ADR-0038 §3) | T3 |
+
+Riscos residuais (aceitos só com ratificação do fundador):
+
+- **Quitação atestada (R2):** um Admin mal-intencionado pode atestar pagamento inexistente; não há conciliação por
+  máquina até o PSP (P-2). Mitigação: auditoria por ator e referência única; revisão operacional fora do sistema.
+- **L1–L3:** repasse parcial ou divergente, canal inadimplente e cancelamento de locação não têm tratamento no sistema;
+  por isso a K10 só é ativada com procedimento aprovado para pagamentos, repasses parciais, não recebimento e
+  cancelamentos (plano §12.6 e §13).

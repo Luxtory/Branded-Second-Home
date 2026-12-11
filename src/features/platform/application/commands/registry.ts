@@ -82,6 +82,7 @@ export const CRITICAL_COMMANDS: readonly CommandSpec[] = [
   admin('confirm_rental', 'booking'),
   admin('transfer_holding', 'ownership'),
   admin('register_debt', 'billing'),
+  admin('register_debt_payment', 'billing'),
   admin('apply_delinquency_restriction', 'billing'),
   admin('authorize_delinquency_commercialization', 'billing'),
   admin('open_exception', 'booking'),

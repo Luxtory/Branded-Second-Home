@@ -1122,3 +1122,27 @@ TECH-080, TECH-091; ADR-0009.
   como rede de segurança, sem duplicar o estorno. A rota REST mantém o comportamento da E2 (conciliação).
 - **Fora da E3.** Reserva `rental_external` na lista "Minhas reservas" do Titular (canais da W13 inalterados),
   cancelamento, no-show e correção (P-11), repasse bancário.
+
+## 16. Venda por inadimplência: variante do `confirm_rental` (W27 — E0b/C0b, R1–R4 ratificadas; não implementada)
+
+Contrato do débito, da autorização e do recebimento em [`billing.md`](billing.md) §9 (`03` v3.22, TECH-062); decisão em
+[ADR-0038](../adr/0038-inadimplencia-debito-destinacao-e-venda.md). Fontes: BR-291, BR-293–BR-296, BR-298; REQ-090;
+TECH-022–TECH-024, TECH-045, TECH-062.
+
+- **Entrada.** `POST /v1/admin/delinquency-authorizations/{id}/confirm-rental`: noites, canal, referência no canal,
+  total pago ao canal e valor retido (mesmos campos da §14, sem oferta). Mesmo command `confirm_rental`, âncora
+  `delinquency_authorization_id`.
+- **Ramo de oferta (§14) inalterado**, inclusive "sem custódia nem Direito de Uso" e `titular_net` + `rental` na
+  confirmação.
+- **Admite** só noites `spe_pool` futuras e seladas do exercício corrente da autorização, até o saldo de Direito de Uso
+  da Ação por bucket, sem reserva confirmada, com a janela da Ação aberta (TECH-042); sem limite de permanência
+  (TECH-045). **Limite:** líquido (total − retido) ≤ saldo do débito − destinações pendentes, senão
+  `ERR_CAPACITY_UNAVAILABLE`. Canal habilitado e `UNIQUE (channel, external_reference)` compartilhado com a §14: a mesma
+  reserva do canal nunca sustenta duas confirmações.
+- **Efeitos na mesma operação:** custódia `spe_pool → use_right/delinquency` por noite (pai `spe_pool`,
+  `authorization_ref = delinquency_authorization:<id>`), `consume` por noite, reserva `rental_external` sem party e
+  ocupação sobre essas custódias, `rental_contract` e `debt_entry destination`. Nenhum settlement, Crédito, Fee,
+  cessão, snapshot de parâmetro ou comissão.
+- **Travas:** 4 Ação devedora → 5 noites → 6 custódias e saldo.
+- **Ciclo de vida:** quitação e fim do exercício só impedem novas vendas; reservas confirmadas seguem até `completed`
+  pelo avanço existente. Cancelamento inexistente (P-11).

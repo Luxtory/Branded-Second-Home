@@ -151,3 +151,79 @@ configurado, a execução é no-op (`unconfigured`).
 - Vínculo PRL total ↔ noites do snapshot (W20/W21) e Fee ↔ Request (W21/W22).
 - Encerramentos por perda de elegibilidade revertendo Fee (W21); cancelamento pós-aceite (⛔ P-11).
 - PSP real e ativação (P-2, D2, autorização do fundador). **Condição obrigatória para ativar a K5 (fundador, 2026-11-23):** validação confiável da aprovação pelo PSP real. Como o banco não fala com o PSP, um servidor comprometido com a credencial do `luxtory_app` poderia gravar `approved` sem aprovação real; antes da ativação, o adaptador do PSP contratado precisa confirmar cada aprovação na fonte do provedor (webhook autenticado pelo protocolo dele e/ou consulta servidor-a-servidor) e a conciliação precisa comparar todo `approved` com o provedor, alertando divergência. Nada disso é implementado na W19 (sem integração fictícia); é critério de aceite da wave que integrar o PSP.
+
+## 9. Inadimplência: débito, restrição, autorização e recebimento (W27 — E0b/C0b, R1–R4 ratificadas; não implementada)
+
+- **Status**: E0b/C0b documental (2026-12-10). R1–R4 ratificadas; `03` v3.22 preparado, vigente com o merge da E0b;
+  nada implementado; K10 `delinquency` sem linha em Production.
+- **IDs**: REQ-090 (dono, W27); BR-290 a BR-298; REQ-097, REQ-098; TECH-022–TECH-024, TECH-042, TECH-051, TECH-053,
+  TECH-054, TECH-062, TECH-083, TECH-090 (`03` v3.22).
+- **Plano**: [`w27-inadimplencia.md`](../plan/w27-inadimplencia.md) §11–§13 · **Decisão**:
+  [ADR-0038](../adr/0038-inadimplencia-debito-destinacao-e-venda.md) · **STRIDE**:
+  [`threats/payments.md`](../security/threats/payments.md) §W27 · **Venda**: [`booking.md`](booking.md) §16
+
+### 9.1. Goal
+
+Registrar débito vencido e exigível, restringir por escopo e autorizar a comercialização do Direito de Uso do
+exercício somente quando o Admin registra o instrumento; destinar a receita da venda ao débito e reduzir o saldo só
+com recebimento atestado.
+
+### 9.2. Non-goals
+
+Motor de cobrança, juros, multa, parcelas, varredura de vencidos, portal de débitos do Titular, conciliação bancária,
+upload de documentos, comissão Luxtory na venda, cancelamento de locação (P-11), saída de `use_right/delinquency`
+(P-13), liberação por inadimplência do canal, recebimento parcial de repasse.
+
+### 9.3. Atores
+
+Admin com MFA (todos os commands, base registrada; sem quatro olhos, TECH-051). Titular: só notificação e recusa
+(D9). Sistema: job `close_delinquency_authorization` (fim do exercício).
+
+### 9.4. Regras
+
+- **Débito.** Natureza `administration_fee`, `membership`, `property_services` ou `second_home_expenses`; credor
+  explícito: `luxtory` ou `spe` (com `spe.party_id` da Second Home). Constituído com documento de cobrança (identificador, valor, vencimento ≤
+  hoje) e atestação de exigibilidade. Saldo e destinações pendentes na cadeia `debt_entry`.
+- **Correção** (`register_debt`): só reduz, `valor ≤ saldo`, com referência e atestação; nunca reescreve. Correção que
+  zera o saldo encerra restrição e autorização como `debt_corrected` — não é quitação.
+- **Restrição** (`apply_delinquency_restriction`): exige débito com saldo e instrumento; escopos `own_use`/`club`
+  (ADR-0038 §3). Nunca automática. Sem efeito sobre reservas confirmadas, ocupações, rotação ou Créditos.
+- **Autorização** (`authorize_delinquency_commercialization`): só Co-Owner, exercício corrente, instrumento com a
+  cláusula da BR-291; não altera custódia; no máximo uma efetiva por Ação.
+- **Pagamento** (`register_debt_payment`, `03` v3.22): `source = direct` ou `channel_remittance` (com o contrato da
+  venda, valor = líquido do contrato, uma vez por contrato); referência financeira (`bank_statement` ou `channel_remittance_statement`,
+  identificador, data, valor) única; `valor ≤ saldo` no direto. Repasse: aplica `min(destinado, saldo)`, libera o
+  resto e grava settlement `delinquency_debt` (credor) e `titular_net` (party da Ação), cada um só se > 0; nenhuma entrada de valor zero.
+- **Quitação.** Só por pagamento; no commit que zera o saldo: autorização `debt_settled`, restrição levantada, outbox
+  `delinquency.regularized`. Leitura Admin rotula "quitação atestada".
+- **Settlement** `delinquency_debt`: categoria própria (TECH-083, `03` v3.22), nunca somada a receita Luxtory nem a
+  despesa; beneficiário = `spe.party_id` se o credor é `spe`, `NULL` só se é `luxtory` (conferido contra o débito).
+- **Travas**: pagamento, correção e restrição tomam 3 (Membership da party devedora) → 4 (Ação do débito).
+
+### 9.5. Contratos (OpenAPI/AsyncAPI obrigatórios na E1/E2, antes de cada handler)
+
+| Rota | Command |
+|---|---|
+| `POST /v1/admin/debts` | `register_debt` (constituição) |
+| `POST /v1/admin/debts/{id}/corrections` | `register_debt` (correção) |
+| `POST /v1/admin/debts/{id}/payments` | `register_debt_payment` |
+| `POST /v1/admin/debts/{id}/restrictions` | `apply_delinquency_restriction` |
+| `POST /v1/admin/debts/{id}/commercialization-authorizations` | `authorize_delinquency_commercialization` |
+| `POST /v1/admin/delinquency-authorizations/{id}/confirm-rental` | `confirm_rental` (variante, [`booking.md`](booking.md) §16) |
+
+Todas com `Idempotency-Key`, 503 com a K10 fechada. Eventos: `delinquency.restricted` (party, escopos, data) e
+`delinquency.regularized` (party, data), sem valores. Cada rota e evento entra no `openapi.yaml`/`asyncapi.yaml` no mesmo PR e antes do
+handler correspondente; nenhum handler é concluído sem o contrato e o teste de contrato. Erros existentes: `ERR_PERMISSION`, `ERR_STATE_TRANSITION`,
+`ERR_CAPACITY_UNAVAILABLE`, `ERR_IDEMPOTENCY_CONFLICT`, `ERR_DELINQUENCY_RESTRICTED`; nenhum código novo.
+
+### 9.6. Edge cases
+
+Débito não vencido ou sem saldo → restrição/autorização recusadas; Owner → autorização recusada; segunda autorização
+efetiva na Ação → recusa; pagamento acima do saldo ou referência repetida → recusa; repasse de valor diferente do
+líquido → recusa (L1); repasse após quitação direta → todo o destinado vira `titular_net` (caso Q); correção que zera →
+quitação; virada do exercício → autorização encerrada pelo job, restrição mantida enquanto houver saldo.
+
+### 9.7. Critérios de aceite
+
+Testes T1–T18 do plano (§11.8 com o delta do §12.9), com `[REQ-090]` e os BR citados; INV-1…INV-6 após cada teste db;
+E2E-1 (Admin, 390 touch e 1440, axe 0) e E2E-2 (Titular: recusa e notificação).
